@@ -552,67 +552,48 @@ body{background-image:
   opacity:var(--road-opacity);
   background:var(--story) center top/100% auto no-repeat}
 .road .unit{position:relative}
-/* Laptop/tablet wide proof: panel 1 extended sideways (704x1408,
-   centre = the original panel, verified: centre column 284px at
-   x=212, so at 1950px display height the painted path sits under
-   the nodes within ~2px). The shipped asset is 1408x1408: that
-   centre unchanged, landscape-only extensions mirror-tiled from
-   the outer strips (no ship/path/city duplicated), warped and
-   softened away from the seam, sparkle removed, and the tone
-   baked to the old composite (road opacity over the page bg) so
-   this ONE opaque layer replaces the stitched story for the
-   first 1950px — no original strip underneath, no double layer,
-   no side fade, no vignette. It fills the full width beside the
-   sidebar; narrower windows crop the extensions, never shrink
-   the centre. Phones (<700px) never load or show it: the 390px
-   column is unchanged.
-   Seam at 1950px (panel 1 -> panel 2), verified from a laptop
-   screenshot where the wide panel ended in a hard horizontal
-   line with black sides below: the CENTRE crossfades over
-   1720-1950px into the stitched story (same panel 1 centre
-   underneath, panel 2 fully in at 1950px, no dark fade band),
-   while the SIDE landscape continues below the seam as
-   mirror-tiled strips of the same wide image (.roadblend,
-   centre masked out with the same 182-260px ramp the wide
-   layer's mask ends on, so alpha and pixels are continuous
-   across the seam), easing down to a quieter desert ambience
-   beside panels 2-8 until their own wide versions exist, and
-   fading out at the very bottom of the road. */
-.road .roadwide,.road .roadblend{display:none}
+/* Laptop/tablet wide road: Matei's wide panels for the whole
+   story (704x1408 each, centre = original panel, verified at
+   x=212 with corr .95-.98), stitched into ONE 1408x11264 layer
+   (dune-wide-dark/light.jpg): outer strips mirror-tiled to fill
+   laptop width, Gemini sparkles inpainted out, panel joins
+   tone-corrected with a 90px falloff like the phone story, and
+   the tone baked to the old composite (road opacity over the
+   page bg), so this single opaque layer replaces the narrow
+   story column for all 8 panels: no centre strip, no dark side
+   bands, nodes stay on the painted ribbon. Panel 2 note: the
+   supplied 2.2 and 3.2 are BOTH the sietch (panel 3, 2.2 used,
+   better centre match); no wide panel 2 (explosion/harvester)
+   exists yet, so that segment is built from the original
+   centre with dune sides blended from panel 1's bottom into
+   panel 3's top, to be replaced when he generates it.
+   Hero: his dune/two-moons image as a full-width banner above
+   the road, its bottom fading out and the road top fading in,
+   so the hero blends gradually into panel 1. Phones (<700px)
+   never load or show any of this: hero and road unchanged. */
+.road .roadwide{display:none}
 @media(min-width:700px){
   .road{overflow:visible}
-  html.wide1-on .road{border-top-color:transparent}
-  html.wide1-on .road .roadwide{display:block;position:absolute;top:0;left:50%;
-    transform:translateX(-50%);width:100vw;height:1950px;z-index:1;pointer-events:none;
-    background:var(--wide1,none) calc(50% - 3px) top/1950px 1950px no-repeat;
-    -webkit-mask-image:linear-gradient(90deg,#000 calc(50% - 260px),transparent calc(50% - 182px),transparent calc(50% + 182px),#000 calc(50% + 260px)),linear-gradient(180deg,#000 0,#000 1720px,transparent 1950px);
-    -webkit-mask-composite:source-over;
-    mask-image:linear-gradient(90deg,#000 calc(50% - 260px),transparent calc(50% - 182px),transparent calc(50% + 182px),#000 calc(50% + 260px)),linear-gradient(180deg,#000 0,#000 1720px,transparent 1950px);
-    mask-composite:add}
-  /* mirrored side landscape below the seam: 8 strips of 1950px,
-     alternating flipped, centre masked out; the container mask
-     eases the whole thing down and out at the road's bottom */
-  html.wide1-on .road .roadblend{display:block;position:absolute;top:1950px;bottom:0;left:50%;
-    transform:translateX(-50%);width:100vw;z-index:0;pointer-events:none;overflow:hidden;
-    -webkit-mask-image:linear-gradient(180deg,#000 0,#000 300px,rgba(0,0,0,.74) 1500px,rgba(0,0,0,.66) 3600px,rgba(0,0,0,.62) calc(100% - 800px),transparent 100%);
-    mask-image:linear-gradient(180deg,#000 0,#000 300px,rgba(0,0,0,.74) 1500px,rgba(0,0,0,.66) 3600px,rgba(0,0,0,.62) calc(100% - 800px),transparent 100%)}
-  html.wide1-on .road .roadblend i{display:block;height:1950px;
-    background:var(--wide1,none) calc(50% - 3px) top/1950px 1950px no-repeat;
-    -webkit-mask-image:linear-gradient(90deg,#000 calc(50% - 260px),transparent calc(50% - 182px),transparent calc(50% + 182px),#000 calc(50% + 260px));
-    mask-image:linear-gradient(90deg,#000 calc(50% - 260px),transparent calc(50% - 182px),transparent calc(50% + 182px),#000 calc(50% + 260px))}
-  html.wide1-on .road .roadblend i.f{transform:scaleY(-1)}
-  /* the stitched story fades in under the wide centre over the
-     same 1720-1950px crossfade, then stays fully in */
-  html.wide1-on .road::before{
-    -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 1720px,#000 1950px);
-    mask-image:linear-gradient(180deg,transparent 0,transparent 1720px,#000 1950px)}
-  html.wide1-on .road::after{
-    -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 1720px,#000 1950px);
-    mask-image:linear-gradient(180deg,transparent 0,transparent 1720px,#000 1950px)}
+  html.wide-on .road{border-color:transparent;background:transparent}
+  html.wide-on .road .roadwide{display:block;position:absolute;top:0;bottom:0;left:50%;
+    transform:translateX(-50%);width:100vw;z-index:1;pointer-events:none;
+    background:var(--wide,none) calc(50% - 6px) top/1950px 15600px no-repeat;
+    -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 190px,#000 calc(100% - 260px),transparent 100%);
+    mask-image:linear-gradient(180deg,transparent 0,#000 190px,#000 calc(100% - 260px),transparent 100%)}
+  html.wide-on .road::before,html.wide-on .road::after{display:none}
+  html.wide-on .hero{width:100vw;left:50%;transform:translateX(-50%);
+    border-color:transparent;border-radius:0;background:transparent;
+    padding:36px max(22px,calc((100vw - 760px)/2 + 22px)) 64px;margin-bottom:2px}
+  html.wide-on .hero::before{opacity:1;background:var(--heroimg,none) center 58%/cover no-repeat;
+    -webkit-mask-image:linear-gradient(180deg,#000 52%,transparent 99%);
+    mask-image:linear-gradient(180deg,#000 52%,transparent 99%)}
 }
 @media(min-width:960px){
   #side{z-index:5}
-  html.wide1-on .road .roadwide,html.wide1-on .road .roadblend{width:calc(100vw - 248px)}
+  html.wide-on .road .roadwide{width:calc(100vw - 248px)}
+  html.wide-on .hero{width:calc(100vw - 248px);
+    padding-left:max(22px,calc((100vw - 248px - 760px)/2 + 22px));
+    padding-right:max(22px,calc((100vw - 248px - 760px)/2 + 22px))}
 }
 .road .unit>*{position:relative;z-index:1}
 .road::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
@@ -1124,7 +1105,7 @@ function __ckLoad(key,file,mime){
 }
 function __ckSpriteURL(sprite){return __ckLoad(sprite,sprite.replace(".mp3",".js"),"audio/mpeg");}
 function __ckApplyStory(){
-  document.documentElement.classList.remove("wide1-on");
+  document.documentElement.classList.remove("wide-on");
   const light=document.documentElement.getAttribute("data-theme")==="light";
   const key=light?"panel-light":"panel-dark";
   __ckLoad(key,key+".js","image/jpeg").then(url=>{
@@ -1132,10 +1113,14 @@ function __ckApplyStory(){
     if(nowLight===light)document.documentElement.style.setProperty("--story",'url("'+url+'")');
   }).catch(()=>{});
   if(window.matchMedia&&window.matchMedia("(min-width:700px)").matches){
-    const wkey=light?"wide1-light":"wide1-dark";
-    __ckLoad(wkey,wkey+".js","image/jpeg").then(url=>{
+    const wkey=light?"wide-light":"wide-dark",hkey=light?"hero-light":"hero-dark";
+    Promise.all([__ckLoad(wkey,wkey+".js","image/jpeg"),__ckLoad(hkey,hkey+".js","image/jpeg")]).then(urls=>{
       const nowLight=document.documentElement.getAttribute("data-theme")==="light";
-      if(nowLight===light){document.documentElement.style.setProperty("--wide1",'url("'+url+'")');document.documentElement.classList.add("wide1-on");}
+      if(nowLight===light){
+        document.documentElement.style.setProperty("--wide",'url("'+urls[0]+'")');
+        document.documentElement.style.setProperty("--heroimg",'url("'+urls[1]+'")');
+        document.documentElement.classList.add("wide-on");
+      }
     }).catch(()=>{});
   }
 }
@@ -2766,8 +2751,7 @@ function renderPath(){
     h+='<div class="card" style="text-align:center"><b style="font-size:19px">'+t("Ai terminat tot traseul!","You finished the whole path!")+'</b><p class="sub" style="margin:6px 0 0">'+t("Folosește Repetarea ca să-ți păstrezi cuvintele vii.","Use Review to keep your words alive.")+'</p></div>';
   }
   h+='<button class="btn sand wide" id="testbtn" style="margin-bottom:6px">'+t("Testează-te la nivelul tău · întrebări noi de fiecare dată","Test yourself at your level · new questions every time")+'</button>';
-  h+='<div class="road"><div class="roadwide" aria-hidden="true"></div>'+
-    '<div class="roadblend" aria-hidden="true"><i class="f"></i><i></i><i class="f"></i><i></i><i class="f"></i><i></i><i class="f"></i><i></i></div>';
+  h+='<div class="road"><div class="roadwide" aria-hidden="true"></div>';
   UNITS.forEach(u=>{
     const uStudy=STUDY.filter(x=>{const tg=studyTarget(x);return tg&&tg.unit===u;});
     const ud=u.lessons.filter(l=>S.done[l.id]).length+uStudy.filter(x=>S.study&&S.study[x.id]).length;
