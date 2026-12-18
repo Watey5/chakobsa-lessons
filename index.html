@@ -552,6 +552,29 @@ body{background-image:
   opacity:var(--road-opacity);
   background:var(--story) center top/100% auto no-repeat}
 .road .unit{position:relative}
+/* Wide-screen proof (GitHub build): panel 1 extended sideways.
+   The wide panel (704x1408, 1:2) keeps the original panel in its
+   centre (~40% of the width, verified against panel 1), so at
+   975x1950 CSS px its centre column is the same 390px road column
+   and the painted path stays under the nodes (drift <= ~2px);
+   only calm landscape is added left and right. Fixed background
+   size: on narrower laptops the extensions are cropped, never
+   shrunk, so the centre never moves. Phones (<700px) never load
+   or show it: the 390px column is unchanged. Edges fade into the
+   page, the bottom fades into panel 2 of the stitched story. */
+.road .roadwide{display:none}
+@media(min-width:700px){
+  .road{overflow:visible}
+  .road .roadwide{display:block;position:absolute;top:0;left:50%;transform:translateX(-50%);
+    width:min(975px,calc(100vw - 32px));height:1950px;z-index:0;pointer-events:none;
+    opacity:var(--road-opacity);
+    background:var(--wide1,none) calc(50% - 2px) top/975px 1950px no-repeat;
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 80px,#000 calc(100% - 80px),transparent),linear-gradient(180deg,#000 1880px,transparent 1950px);
+    -webkit-mask-composite:source-in;
+    mask-image:linear-gradient(90deg,transparent,#000 80px,#000 calc(100% - 80px),transparent),linear-gradient(180deg,#000 1880px,transparent 1950px);
+    mask-composite:intersect}
+}
+@media(min-width:960px){.road .roadwide{width:min(975px,calc(100vw - 280px))}}
 .road .unit>*{position:relative;z-index:1}
 .road::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
   background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 46%,transparent),transparent 120px,transparent calc(100% - 120px),color-mix(in srgb,var(--bg) 46%,transparent)),
@@ -1068,7 +1091,15 @@ function __ckApplyStory(){
     const nowLight=document.documentElement.getAttribute("data-theme")==="light";
     if(nowLight===light)document.documentElement.style.setProperty("--story",'url("'+url+'")');
   }).catch(()=>{});
+  if(window.matchMedia&&window.matchMedia("(min-width:700px)").matches){
+    const wkey=light?"wide1-light":"wide1-dark";
+    __ckLoad(wkey,wkey+".js","image/jpeg").then(url=>{
+      const nowLight=document.documentElement.getAttribute("data-theme")==="light";
+      if(nowLight===light)document.documentElement.style.setProperty("--wide1",'url("'+url+'")');
+    }).catch(()=>{});
+  }
 }
+if(window.matchMedia){const __ckWideMq=window.matchMedia("(min-width:700px)");if(__ckWideMq.addEventListener)__ckWideMq.addEventListener("change",__ckApplyStory);}
 new MutationObserver(__ckApplyStory).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",__ckApplyStory);else __ckApplyStory();
 function audioURL(file){return __ckBlob[file]||"";}
@@ -2695,7 +2726,7 @@ function renderPath(){
     h+='<div class="card" style="text-align:center"><b style="font-size:19px">'+t("Ai terminat tot traseul!","You finished the whole path!")+'</b><p class="sub" style="margin:6px 0 0">'+t("Folosește Repetarea ca să-ți păstrezi cuvintele vii.","Use Review to keep your words alive.")+'</p></div>';
   }
   h+='<button class="btn sand wide" id="testbtn" style="margin-bottom:6px">'+t("Testează-te la nivelul tău · întrebări noi de fiecare dată","Test yourself at your level · new questions every time")+'</button>';
-  h+='<div class="road">';
+  h+='<div class="road"><div class="roadwide" aria-hidden="true"></div>';
   UNITS.forEach(u=>{
     const uStudy=STUDY.filter(x=>{const tg=studyTarget(x);return tg&&tg.unit===u;});
     const ud=u.lessons.filter(l=>S.done[l.id]).length+uStudy.filter(x=>S.study&&S.study[x.id]).length;
