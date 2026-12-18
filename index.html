@@ -553,24 +553,24 @@ body{background-image:
   background:var(--story) center top/100% auto no-repeat}
 .road .unit{position:relative}
 /* Laptop/tablet wide road: Matei's wide panels for the whole
-   story (704x1408 each, centre = original panel, verified at
-   x=212 with corr .95-.98), stitched into ONE 1408x11264 layer
-   (dune-wide-dark/light.jpg): outer strips mirror-tiled to fill
-   laptop width, Gemini sparkles inpainted out, panel joins
-   tone-corrected with a 90px falloff like the phone story, and
-   the tone baked to the old composite (road opacity over the
+   story (704x1408 each, centre = original panel), stitched into
+   ONE 1408x11264 layer (dune-wide-dark/light.jpg): outer strips
+   mirror-tiled to fill laptop width, Gemini sparkles inpainted
+   out, tone baked to the old composite (road opacity over the
    page bg), so this single opaque layer replaces the narrow
    story column for all 8 panels: no centre strip, no dark side
-   bands, nodes stay on the painted ribbon. Panel 2 note: the
-   supplied 2.2 and 3.2 are BOTH the sietch (panel 3, 2.2 used,
-   better centre match); no wide panel 2 (explosion/harvester)
-   exists yet, so that segment is built from the original
-   centre with dune sides blended from panel 1's bottom into
-   panel 3's top, to be replaced when he generates it.
-   Hero: his dune/two-moons image as a full-width banner above
-   the road, its bottom fading out and the road top fading in,
-   so the hero blends gradually into panel 1. Phones (<700px)
-   never load or show any of this: hero and road unchanged. */
+   bands, nodes stay on the painted ribbon. Panel 2 is his real
+   wide explosion/harvester panel (2.2.png), tone-matched with
+   the transform derived from the other seven panels.
+   Panel joins (wide AND phone story): multi-band gradient
+   crossfade baked into the images — low frequencies melt over
+   a tall band (±260px wide / ±340px phone), detail over a
+   shorter one (±120 / ±170px), extensions mirror-reflected so
+   the ribbon runs through the join with no cut line and no
+   ghost double. Hero: his dune/two-moons image as a full-width
+   banner above the road, its bottom fading out and the road
+   top fading in, so the hero blends gradually into panel 1.
+   Phones (<700px) never load the wide layer or hero image. */
 .road .roadwide{display:none}
 @media(min-width:700px){
   .road{overflow:visible}
