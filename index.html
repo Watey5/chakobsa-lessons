@@ -552,36 +552,44 @@ body{background-image:
   opacity:var(--road-opacity);
   background:var(--story) center top/100% auto no-repeat}
 .road .unit{position:relative}
-/* Wide-screen proof (GitHub build): panel 1 extended sideways.
-   The wide panel (704x1408, 1:2) keeps the original panel in its
-   centre (~40% of the width, verified against panel 1), so at
-   975x1950 CSS px its centre column is the same 390px road column
-   and the painted path stays under the nodes (drift <= ~2px);
-   only calm landscape is added left and right. Fixed background
-   size: on narrower laptops the extensions are cropped, never
-   shrunk, so the centre never moves. Phones (<700px) never load
-   or show it: the 390px column is unchanged. Edges fade into the
-   page, the bottom fades into panel 2 of the stitched story. */
+/* Laptop/tablet wide proof: panel 1 extended sideways (704x1408,
+   centre = the original panel, verified: centre column 284px at
+   x=212, so at 1950px display height the painted path sits under
+   the nodes within ~2px). The shipped asset is 1408x1408: that
+   centre unchanged, landscape-only extensions mirror-tiled from
+   the outer strips (no ship/path/city duplicated), warped and
+   softened away from the seam, sparkle removed, and the tone
+   baked to the old composite (road opacity over the page bg) so
+   this ONE opaque layer replaces the stitched story for the
+   first 1950px — no original strip underneath, no double layer,
+   no side fade, no vignette. It fills the full width beside the
+   sidebar; narrower windows crop the extensions, never shrink
+   the centre. Only the side extensions fade out at the bottom,
+   into panel 2 of the story below. Phones (<700px) never load
+   or show it: the 390px column is unchanged. */
 .road .roadwide{display:none}
 @media(min-width:700px){
   .road{overflow:visible}
-  .road .roadwide{display:block;position:absolute;top:0;left:50%;transform:translateX(-50%);
-    width:min(975px,calc(100vw - 32px));height:1950px;z-index:0;pointer-events:none;
-    opacity:var(--road-opacity);
-    background:var(--wide1,none) calc(50% - 2px) top/975px 1950px no-repeat;
-    -webkit-mask-image:linear-gradient(90deg,transparent,#000 80px,#000 calc(100% - 80px),transparent),linear-gradient(180deg,#000 1880px,transparent 1950px);
-    -webkit-mask-composite:source-in;
-    mask-image:linear-gradient(90deg,transparent,#000 80px,#000 calc(100% - 80px),transparent),linear-gradient(180deg,#000 1880px,transparent 1950px);
-    mask-composite:intersect}
-}
-@media(min-width:960px){.road .roadwide{width:min(975px,calc(100vw - 280px))}}
-@media(min-width:700px){
-  /* once the wide panel is loaded it replaces the stitched story
-     for the first segment, so the centre column is not double-
-     layered (brighter strip with vertical seams) */
+  html.wide1-on .road{border-top-color:transparent}
+  html.wide1-on .road .roadwide{display:block;position:absolute;top:0;left:50%;
+    transform:translateX(-50%);width:100vw;height:1950px;z-index:1;pointer-events:none;
+    background:var(--wide1,none) calc(50% - 3px) top/1950px 1950px no-repeat;
+    -webkit-mask-image:linear-gradient(90deg,transparent calc(50% - 197px),#000 calc(50% - 197px),#000 calc(50% + 197px),transparent calc(50% + 197px)),linear-gradient(180deg,#000 0,#000 1858px,transparent 1950px);
+    -webkit-mask-composite:source-over;
+    mask-image:linear-gradient(90deg,transparent calc(50% - 197px),#000 calc(50% - 197px),#000 calc(50% + 197px),transparent calc(50% + 197px)),linear-gradient(180deg,#000 0,#000 1858px,transparent 1950px);
+    mask-composite:add}
+  /* the stitched story is fully hidden behind the wide panel and
+     only fades in from panel 2 (1950px) downwards */
   html.wide1-on .road::before{
-    -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 1880px,#000 1950px);
-    mask-image:linear-gradient(180deg,transparent 0,transparent 1880px,#000 1950px)}
+    -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 1950px,#000 1992px);
+    mask-image:linear-gradient(180deg,transparent 0,transparent 1950px,#000 1992px)}
+  html.wide1-on .road::after{
+    -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 1950px,#000 1992px);
+    mask-image:linear-gradient(180deg,transparent 0,transparent 1950px,#000 1992px)}
+}
+@media(min-width:960px){
+  #side{z-index:5}
+  html.wide1-on .road .roadwide{width:calc(100vw - 248px)}
 }
 .road .unit>*{position:relative;z-index:1}
 .road::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
@@ -1093,6 +1101,7 @@ function __ckLoad(key,file,mime){
 }
 function __ckSpriteURL(sprite){return __ckLoad(sprite,sprite.replace(".mp3",".js"),"audio/mpeg");}
 function __ckApplyStory(){
+  document.documentElement.classList.remove("wide1-on");
   const light=document.documentElement.getAttribute("data-theme")==="light";
   const key=light?"panel-light":"panel-dark";
   __ckLoad(key,key+".js","image/jpeg").then(url=>{
