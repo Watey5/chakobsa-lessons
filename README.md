@@ -1,13 +1,16 @@
 # Chakobsa Lessons
 
-Lecții de Chakobsa, limba fremenilor din Dune — de la începător la avansat.
+Learn Chakobsa, the Fremen language from *Dune* — from beginner to advanced.
 
-**Joacă:** https://watey5.github.io/chakobsa-lessons/
+**Play:** https://watey5.github.io/chakobsa-lessons/
 
-91 de lecții în 8 unități, dicționar cu 437 de intrări, 154 de fraze din filme,
-audio pregenerat, română/engleză, temă întunecată/luminoasă. Progresul se
-salvează local, pe dispozitiv.
+91 lessons in 8 units, a dictionary with 437 entries, 154 phrases from the
+films, and pregenerated audio. English by default, with Romanian available
+through the EN/RO toggle on every screen; dark and light themes. Progress is
+saved locally, on your device. The site is installable as an app (PWA) from
+the browser menu or the install card in Profile.
 
-Note tehnice: `index.html` e aplicația; fișierele din `data/` conțin
-sprite-urile audio și ilustrația drumului codificate base64 (text), încărcate
-la cerere și redate ca Blob URL-uri.
+Technical notes: `index.html` is the app; the files in `data/` hold the audio
+sprites and the story-road illustration, base64-encoded as text, loaded on
+demand and played back as Blob URLs. `sw.js` is the service worker that keeps
+the installed app working offline.
