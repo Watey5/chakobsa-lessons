@@ -564,32 +564,55 @@ body{background-image:
    first 1950px — no original strip underneath, no double layer,
    no side fade, no vignette. It fills the full width beside the
    sidebar; narrower windows crop the extensions, never shrink
-   the centre. Only the side extensions fade out at the bottom,
-   into panel 2 of the story below. Phones (<700px) never load
-   or show it: the 390px column is unchanged. */
-.road .roadwide{display:none}
+   the centre. Phones (<700px) never load or show it: the 390px
+   column is unchanged.
+   Seam at 1950px (panel 1 -> panel 2), verified from a laptop
+   screenshot where the wide panel ended in a hard horizontal
+   line with black sides below: the CENTRE crossfades over
+   1720-1950px into the stitched story (same panel 1 centre
+   underneath, panel 2 fully in at 1950px, no dark fade band),
+   while the SIDE landscape continues below the seam as
+   mirror-tiled strips of the same wide image (.roadblend,
+   centre masked out with the same 182-260px ramp the wide
+   layer's mask ends on, so alpha and pixels are continuous
+   across the seam), easing down to a quieter desert ambience
+   beside panels 2-8 until their own wide versions exist, and
+   fading out at the very bottom of the road. */
+.road .roadwide,.road .roadblend{display:none}
 @media(min-width:700px){
   .road{overflow:visible}
   html.wide1-on .road{border-top-color:transparent}
   html.wide1-on .road .roadwide{display:block;position:absolute;top:0;left:50%;
     transform:translateX(-50%);width:100vw;height:1950px;z-index:1;pointer-events:none;
     background:var(--wide1,none) calc(50% - 3px) top/1950px 1950px no-repeat;
-    -webkit-mask-image:linear-gradient(90deg,transparent calc(50% - 197px),#000 calc(50% - 197px),#000 calc(50% + 197px),transparent calc(50% + 197px)),linear-gradient(180deg,#000 0,#000 1858px,transparent 1950px);
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(50% - 260px),transparent calc(50% - 182px),transparent calc(50% + 182px),#000 calc(50% + 260px)),linear-gradient(180deg,#000 0,#000 1720px,transparent 1950px);
     -webkit-mask-composite:source-over;
-    mask-image:linear-gradient(90deg,transparent calc(50% - 197px),#000 calc(50% - 197px),#000 calc(50% + 197px),transparent calc(50% + 197px)),linear-gradient(180deg,#000 0,#000 1858px,transparent 1950px);
+    mask-image:linear-gradient(90deg,#000 calc(50% - 260px),transparent calc(50% - 182px),transparent calc(50% + 182px),#000 calc(50% + 260px)),linear-gradient(180deg,#000 0,#000 1720px,transparent 1950px);
     mask-composite:add}
-  /* the stitched story is fully hidden behind the wide panel and
-     only fades in from panel 2 (1950px) downwards */
+  /* mirrored side landscape below the seam: 8 strips of 1950px,
+     alternating flipped, centre masked out; the container mask
+     eases the whole thing down and out at the road's bottom */
+  html.wide1-on .road .roadblend{display:block;position:absolute;top:1950px;bottom:0;left:50%;
+    transform:translateX(-50%);width:100vw;z-index:0;pointer-events:none;overflow:hidden;
+    -webkit-mask-image:linear-gradient(180deg,#000 0,#000 300px,rgba(0,0,0,.74) 1500px,rgba(0,0,0,.66) 3600px,rgba(0,0,0,.62) calc(100% - 800px),transparent 100%);
+    mask-image:linear-gradient(180deg,#000 0,#000 300px,rgba(0,0,0,.74) 1500px,rgba(0,0,0,.66) 3600px,rgba(0,0,0,.62) calc(100% - 800px),transparent 100%)}
+  html.wide1-on .road .roadblend i{display:block;height:1950px;
+    background:var(--wide1,none) calc(50% - 3px) top/1950px 1950px no-repeat;
+    -webkit-mask-image:linear-gradient(90deg,#000 calc(50% - 260px),transparent calc(50% - 182px),transparent calc(50% + 182px),#000 calc(50% + 260px));
+    mask-image:linear-gradient(90deg,#000 calc(50% - 260px),transparent calc(50% - 182px),transparent calc(50% + 182px),#000 calc(50% + 260px))}
+  html.wide1-on .road .roadblend i.f{transform:scaleY(-1)}
+  /* the stitched story fades in under the wide centre over the
+     same 1720-1950px crossfade, then stays fully in */
   html.wide1-on .road::before{
-    -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 1950px,#000 1992px);
-    mask-image:linear-gradient(180deg,transparent 0,transparent 1950px,#000 1992px)}
+    -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 1720px,#000 1950px);
+    mask-image:linear-gradient(180deg,transparent 0,transparent 1720px,#000 1950px)}
   html.wide1-on .road::after{
-    -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 1950px,#000 1992px);
-    mask-image:linear-gradient(180deg,transparent 0,transparent 1950px,#000 1992px)}
+    -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent 1720px,#000 1950px);
+    mask-image:linear-gradient(180deg,transparent 0,transparent 1720px,#000 1950px)}
 }
 @media(min-width:960px){
   #side{z-index:5}
-  html.wide1-on .road .roadwide{width:calc(100vw - 248px)}
+  html.wide1-on .road .roadwide,html.wide1-on .road .roadblend{width:calc(100vw - 248px)}
 }
 .road .unit>*{position:relative;z-index:1}
 .road::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
@@ -2743,7 +2766,8 @@ function renderPath(){
     h+='<div class="card" style="text-align:center"><b style="font-size:19px">'+t("Ai terminat tot traseul!","You finished the whole path!")+'</b><p class="sub" style="margin:6px 0 0">'+t("Folosește Repetarea ca să-ți păstrezi cuvintele vii.","Use Review to keep your words alive.")+'</p></div>';
   }
   h+='<button class="btn sand wide" id="testbtn" style="margin-bottom:6px">'+t("Testează-te la nivelul tău · întrebări noi de fiecare dată","Test yourself at your level · new questions every time")+'</button>';
-  h+='<div class="road"><div class="roadwide" aria-hidden="true"></div>';
+  h+='<div class="road"><div class="roadwide" aria-hidden="true"></div>'+
+    '<div class="roadblend" aria-hidden="true"><i class="f"></i><i></i><i class="f"></i><i></i><i class="f"></i><i></i><i class="f"></i><i></i></div>';
   UNITS.forEach(u=>{
     const uStudy=STUDY.filter(x=>{const tg=studyTarget(x);return tg&&tg.unit===u;});
     const ud=u.lessons.filter(l=>S.done[l.id]).length+uStudy.filter(x=>S.study&&S.study[x.id]).length;
