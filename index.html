@@ -857,7 +857,46 @@ function cleanShortGloss(s){
   if(out.startsWith("(")&&out.endsWith(")"))out=out.slice(1,-1).trim();
   return out;
 }
-const glossShort=e=>isProper(e)?properName(e)+" — "+properCat(e):(LANG()==="en"?enGloss(e):cleanShortGloss(e.short));
+/* Intrări care sunt ele însele o formă a altui cuvânt (fadilii, dim, jaha,
+   sihaya, zam): definiția-sursă spune exact ce formă e, dar între paranteze
+   — „form of fadil (1s poss)”. Glosa scurtă veche tăia paranteza și rămânea
+   vagul „form of fadil”, din care nu se putea deduce răspunsul. Acum
+   precizarea din paranteză se desface în cuvinte întregi și intră în glosa
+   scurtă, deci în enunț, opțiuni, potriviri și fișă: „1st-person possessive
+   form of fadil; (informal) Thanks!”, „accusative singular form of dimi”…
+   Datele-sursă rămân neatinse; se schimbă doar afișarea. */
+function expandedFormGloss(e,lang){
+  if(!e||isProper(e))return "";
+  const full=lang==="en"?e.en:e.rodef;
+  if(lang==="en"){
+    const m=String(full||"").match(/^form of (\S+) \(([^)]*)\)\s*(?:;\s*([\s\S]*))?$/);
+    if(!m)return "";
+    const spec=m[2].trim().toLowerCase()
+      .replace(/\b1s\b/g,"1st-person").replace(/\b2s\b/g,"2nd-person").replace(/\b3s\b/g,"3rd-person")
+      .replace(/\b1pl\b/g,"1st-person plural").replace(/\b2pl\b/g,"2nd-person plural").replace(/\b3pl\b/g,"3rd-person plural")
+      .replace(/\bposs\b/g,"possessive").replace(/\bacc\b/g,"accusative").replace(/\bgen\b/g,"genitive")
+      .replace(/\bnom\b/g,"nominative").replace(/\bloc\b/g,"locative").replace(/\ball\b/g,"allative")
+      .replace(/\babl\b/g,"ablative").replace(/\bsg\b/g,"singular").replace(/\bpl\b/g,"plural")
+      .replace(/\s+/g," ").trim();
+    const rest=(m[3]||"").trim();
+    return spec+" form of "+m[1]+(rest?"; "+rest:"");
+  }
+  const m=String(full||"").match(/^formă a lui (\S+) \(([^)]*)\)\s*(?:;\s*([\s\S]*))?$/);
+  if(!m)return "";
+  let spec=m[2].trim().toLowerCase();
+  if(/^pos\. pers\. 1 sg\.?$/.test(spec))spec="posesivă de persoana I singular";
+  else if(/^pos\. pers\. 2 sg\.?$/.test(spec))spec="posesivă de persoana a II-a singular";
+  else if(/^pos\. pers\. 3 sg\.?$/.test(spec))spec="posesivă de persoana a III-a singular";
+  else{
+    spec=spec.replace(/\bac\./g,"acuzativ").replace(/\bgen\./g,"genitiv").replace(/\bnom\./g,"nominativ")
+      .replace(/\bloc\./g,"locativ").replace(/\bal\./g,"alativ").replace(/\babl\./g,"ablativ")
+      .replace(/\bsg\./g,"singular").replace(/\bpl\./g,"plural").replace(/\s+/g," ").trim();
+    if(/^(acuzativ|genitiv|nominativ|locativ|alativ|ablativ)\b/.test(spec))spec="de "+spec;
+  }
+  const rest=(m[3]||"").trim();
+  return "formă "+spec+" a lui "+m[1]+(rest?"; "+rest:"");
+}
+const glossShort=e=>isProper(e)?properName(e)+" — "+properCat(e):(expandedFormGloss(e,LANG())||(LANG()==="en"?enGloss(e):cleanShortGloss(e.short)));
 const glossFull=e=>LANG()==="en"?e.en:e.rodef;
 const glossFirst=e=>isProper(e)?properName(e):(LANG()==="en"?enFirst(e):roFirst(e));
 /* Perechi etichetă+valoare: nu se rup între etichetă și valoare; la nevoie
@@ -1505,15 +1544,15 @@ function exerciseIpaHintHTML(ex){
     :terms.length?t("Termeni · ce înseamnă în enunț","Terms · what they mean in the prompt")
     :t("IPA · simbolurile speciale din cuvintele de mai sus","IPA · the special symbols in the words above");
   return ipaHintBoxHTML(found,unv,head,
-    t("Ajutor pentru exercițiu: pronunție și termeni","Help for this exercise: pronunciation and terms"),"",terms);
+    t("Ajutor pentru exercițiu: pronunție și termeni","Help for this exercise: pronunciation and terms"),"",terms,exerciseProtectedTokens(ex));
 }
 /* Aceeași casetă ca sub exerciții, refolosită în fișa cuvântului din
    dicționar (butonul Symbols): doar simbolurile speciale prezente, cu o
    singură explicație, în limba generală aleasă. emptyText se arată când
    cuvântul nu are niciun simbol special (în exerciții caseta lipsește). */
-function ipaHintBoxHTML(found,unv,head,aria,emptyText,terms){
+function ipaHintBoxHTML(found,unv,head,aria,emptyText,terms,prot){
   const syms=IPA_SPECIAL.filter(sym=>found.has(sym));
-  const expl=sym=>'<span>'+(LANG()==="en"?IPA_EN[sym]:IPA_RO[sym])+'</span>';
+  const expl=sym=>'<span>'+safeIpaExpl(sym,prot)+'</span>';
   const termHTML=terms&&terms.length
     ? '<div class="ipahint-terms'+(syms.length?"":" only")+'">'+terms.map(x=>
         '<span class="ipahint-term"><b>'+esc(x.label)+'</b><span>'+esc(x.expl)+
@@ -1530,6 +1569,29 @@ function ipaHintBoxHTML(found,unv,head,aria,emptyText,terms){
     (syms.length?'<p class="ipahint-note">'+t("Celelalte litere din [ ] se citesc ca în română.","The other letters in [ ] are read with their plain Latin values, roughly as in Romanian.")+'</p>':"")+'</div>';
 }
 let ipaOpener=null;
+/* În timpul unui exercițiu, panoul IPA nu dă exemplu chiar cuvântul din
+   exercițiu: rândul își schimbă exemplul cu alt cuvânt cu același sunet,
+   din afara exercițiului, iar explicația cu cuvânt-mnemonic care atinge
+   răspunsul se înlocuiește cu una fără exemplu. */
+function safeIpaRow(r,prot){
+  if(!prot||!prot.size)return r;
+  const explClash=segmentClashes(String(LANG()==="en"?r[5]:r[6]).replace(/<[^>]*>/g," "),prot);
+  const wordClash=prot.has(norm(r[1]))||segmentClashes(r[3],prot)||segmentClashes(r[4],prot);
+  if(!explClash&&!wordClash)return r;
+  const out=r.slice();
+  if(explClash){const safe=IPA_EXPL_SAFE[r[0]];if(safe){out[5]=safe[1];out[6]=safe[0];}}
+  if(wordClash){
+    const cand=ENTRIES.find(e=>e.ipa&&!e.ipaUnv&&!/ /.test(e.form)&&e.ipa.includes(r[0])
+      &&!prot.has(norm(e.form))&&!segmentClashes(enFirst(e),prot)&&!segmentClashes(roFirst(e),prot));
+    if(cand){
+      out[1]=cand.form;out[2]=cand.ipa;
+      out[3]=inLang("ro",()=>glossFirst(cand));out[4]=inLang("en",()=>glossFirst(cand));
+      const approx=syllableRespellings(cand.ipa).join("-");
+      out[7]=approx;out[8]=approx;out[9]=0;
+    }
+  }
+  return out;
+}
 function openIpaHelp(opener,keepFocus){
   if($("#termshelp").classList.contains("open"))closeTermsHelp(false);
   ipaOpener=opener||ipaOpener;
@@ -1543,30 +1605,47 @@ function openIpaHelp(opener,keepFocus){
     '<span>'+t("Explicație","Explanation")+'</span>'+
     approxLangs.map(l=>'<span>'+(l==="ro"?"Pronunție aprox. (RO)":"Approx. pronunciation (EN)")+'</span>').join("")+'</div>';
   const rows=IPA_HELP.map(g=>'<h4>'+esc(t(g[0],g[1]))+'</h4>'+head+
-      g[2].map(r=>'<div class="iparow" style="grid-template-columns:'+cols+'"><button type="button" class="ipasym" data-say-char="'+esc(r[0])+'" data-say-example="'+esc(r[1])+'" data-say-ipa="'+esc(r[2])+'" aria-label="'+t("Ascultă sunetul ","Hear the sound ")+esc(r[0])+'" title="'+t("Atinge ca să auzi sunetul; apăsare lungă pentru exemplu lent","Tap to hear the sound; long-press for the example slowly")+'">'+esc(r[0])+'</button>'+
+      g[2].map(r0=>{const r=safeIpaRow(r0,exerciseProtectedTokens(currentExerciseForHelp()));return '<div class="iparow" style="grid-template-columns:'+cols+'"><button type="button" class="ipasym" data-say-char="'+esc(r[0])+'" data-say-example="'+esc(r[1])+'" data-say-ipa="'+esc(r[2])+'" aria-label="'+t("Ascultă sunetul ","Hear the sound ")+esc(r[0])+'" title="'+t("Atinge ca să auzi sunetul; apăsare lungă pentru exemplu lent","Tap to hear the sound; long-press for the example slowly")+'">'+esc(r[0])+'</button>'+
       '<span class="ex"><span class="say" tabindex="0" role="button" data-say="'+esc(r[1])+'" data-say-ipa="'+esc(r[2])+'" aria-label="'+t("Ascultă: ","Listen: ")+esc(r[1])+'"><b>'+esc(r[1])+'</b> <span class="ipa">['+esc(r[2])+']</span></span>'+(r[9]?' <span class="unv">UNVERIFIED</span>':"")+'<br><span class="gl">'+esc(t(r[3],r[4]))+'</span></span>'+
       '<span class="expl">'+(LANG()==="en"?r[5]:r[6])+'</span>'+
-      approxLangs.map(l=>'<span class="approx" data-l="≈ '+(l==="ro"?"RO":"EN")+'">'+(l==="ro"?r[7]:r[8])+'</span>').join("")+'</div>').join("")).join("");
+      approxLangs.map(l=>'<span class="approx" data-l="≈ '+(l==="ro"?"RO":"EN")+'">'+(l==="ro"?r[7]:r[8])+'</span>').join("")+'</div>';}).join("")).join("");
+  const ipaProt=exerciseProtectedTokens(currentExerciseForHelp());
+  const ruleClash=segmentClashes("bela hold tine lehii safe sigur chivrassha bye",ipaProt);
+  const thetaClash=segmentClashes("qithana try incerca jedhii fat gras think this",ipaProt);
+  const noteClash=segmentClashes("ojij silence tacere ozjim wind vant dhonij sound sunet jiya jaha fear teme",ipaProt);
+  const ruleExamples=ruleClash
+    ? '<p>'+t("Semnul <b style=\"color:var(--ink)\">ˈ</b> arată silaba accentuată, iar <b style=\"color:var(--ink)\">ː</b> o vocală lungă.",
+      "The mark <b style=\"color:var(--ink)\">ˈ</b> shows the stressed syllable, and <b style=\"color:var(--ink)\">ː</b> a long vowel.")+'</p>'
+    : '<p><span class="say" tabindex="0" role="button" data-say="bela" data-say-ipa="ˈbela"><b style="color:var(--ink)">bela [ˈbela]</b></span> = <b style="color:var(--ink)">BE</b>-la · <span class="say" tabindex="0" role="button" data-say="lehii" data-say-ipa="leˈhiː"><b style="color:var(--ink)">lehii [leˈhiː]</b></span> = le-<b style="color:var(--ink)">HII</b> · <span class="say" tabindex="0" role="button" data-say="chivrassha" data-say-ipa="tʃivˈɾaʃʃa"><b style="color:var(--ink)">chivrassha [tʃivˈɾaʃʃa]</b></span> = civ-<b style="color:var(--ink)">RAȘ</b>-șa. '+
+    t("Semnul <b style=\"color:var(--ink)\">ˈ</b> arată silaba accentuată, iar <b style=\"color:var(--ink)\">ː</b> o vocală lungă.",
+      "The mark <b style=\"color:var(--ink)\">ˈ</b> shows the stressed syllable, and <b style=\"color:var(--ink)\">ː</b> a long vowel.")+'</p>';
+  const thetaPara=thetaClash
+    ? '<p><b style="color:var(--ink)">θ '+t("sau","or")+' ð?</b> '+
+      t("Aceeași poziție a limbii între dinți: <b style=\"color:var(--ink)\">θ</b> e surd, doar aer; <b style=\"color:var(--ink)\">ð</b> e sonor, cu voce. E aceeași pereche ca s/z sau f/v. În scrierea latină: <b style=\"color:var(--ink)\">th = θ</b>, <b style=\"color:var(--ink)\">dh = ð</b>.",
+        "Same tongue position between the teeth: <b style=\"color:var(--ink)\">θ</b> is voiceless, air only; <b style=\"color:var(--ink)\">ð</b> is voiced. It is the same pair as s/z or f/v. In Latin spelling: <b style=\"color:var(--ink)\">th = θ</b>, <b style=\"color:var(--ink)\">dh = ð</b>.")+'</p>'
+    : '<p><b style="color:var(--ink)">θ '+t("sau","or")+' ð?</b> '+
+    t("Aceeași poziție a limbii între dinți: <b style=\"color:var(--ink)\">θ</b> e surd, doar aer, ca th din <i>think</i> (qithana); <b style=\"color:var(--ink)\">ð</b> e sonor, cu voce, ca th din <i>this</i> (jedhii). E aceeași pereche ca s/z sau f/v. În scrierea latină: <b style=\"color:var(--ink)\">th = θ</b>, <b style=\"color:var(--ink)\">dh = ð</b>.",
+      "Same tongue position between the teeth: <b style=\"color:var(--ink)\">θ</b> is voiceless, air only, like th in <i>think</i> (qithana); <b style=\"color:var(--ink)\">ð</b> is voiced, like th in <i>this</i> (jedhii). It is the same pair as s/z or f/v. In Latin spelling: <b style=\"color:var(--ink)\">th = θ</b>, <b style=\"color:var(--ink)\">dh = ð</b>.")+'</p>';
+  const spellMap='<div class="spellmap"><span>sh → <b>ʃ</b></span><span>th → <b>θ</b></span><span>dh → <b>ð</b></span><span>ch → <b>tʃ</b></span><span>j → <b>dʒ</b> / <b>ʒ</b>'+(noteClash?"":" (<i>ojij</i> [ˈoʒiʒ])")+'</span><span>y → <b>j</b></span><span>aa / ii / uu → <b>aː / iː / uː</b></span></div>';
+  const ipaNote=noteClash
+    ? '<p class="ipanote">'+t("Simbolurile <b>p</b>, <b>ʔ</b> și <b>x</b> nu apar niciodată în IPA-ul simplificat al celor 437 de intrări. Doar patru sunete nu au echivalent real în română sau engleză și sunt aproximate: <b>q</b>, <b>ʁ</b> și, pentru română, <b>θ</b> și <b>ð</b>.",
+      "The symbols <b>p</b>, <b>ʔ</b> and <b>x</b> never appear in the simplified IPA of the 437 entries. Only four sounds have no real English or Romanian equivalent and are approximated: <b>q</b>, <b>ʁ</b> and, for Romanian, <b>θ</b> and <b>ð</b>.")+'</p>'
+    : '<p class="ipanote">'+
+    t("Simbolurile <b>p</b>, <b>ʔ</b> și <b>x</b> nu apar niciodată în IPA-ul simplificat al celor 437 de intrări, deci nu ai nevoie de ele pentru dicționar. <b>ʒ</b> singur apare în cuvinte ca <i>ojij</i> [ˈoʒiʒ] „tăcere”, <i>ozjim</i> [ˈoʒim] „vânt” și <i>dhonij</i> [ˈðoniʒ] „sunet” (în <i>jiya</i> [ˈðʒija] IPA-ul rămâne suspect, marcat <span class=\"unv\">UNVERIFIED</span>); în rest e parte din <b>dʒ</b>, ca în <i>jaha</i>. Doar patru sunete nu au echivalent real în română sau engleză și sunt aproximate: <b>q</b>, <b>ʁ</b> și, pentru română, <b>θ</b> și <b>ð</b>.",
+      "The symbols <b>p</b>, <b>ʔ</b> and <b>x</b> never appear in the simplified IPA of the 437 entries, so you do not need them for the dictionary. Standalone <b>ʒ</b> appears in words like <i>ojij</i> [ˈoʒiʒ] “silence”, <i>ozjim</i> [ˈoʒim] “wind” and <i>dhonij</i> [ˈðoniʒ] “sound” (in <i>jiya</i> [ˈðʒija] the IPA stays suspect, marked <span class=\"unv\">UNVERIFIED</span>); elsewhere it is part of <b>dʒ</b>, as in <i>jaha</i>. Only four sounds have no real English or Romanian equivalent and are approximated: <b>q</b>, <b>ʁ</b> and, for Romanian, <b>θ</b> and <b>ð</b>.")+'</p>';
   $("#ipabox").innerHTML=
     '<div class="ipahead"><h3>'+t("Ajutor fonetic","Phonetic help")+'<small>'+
     t("IPA simplificat, în [ ] — cum se citesc cuvintele Chakobsa","Simplified IPA, in [ ] — how Chakobsa words are read")+'</small></h3>'+termsbtnHTML()+audiobtnHTML()+langbtnHTML()+
     '<button class="ipaclose" id="ipaclose" aria-label="'+t("Închide ajutorul fonetic","Close the phonetic help")+'">✕</button></div>'+
     '<div class="ipabody">'+
     '<div class="rulecard"><h3>'+t("Cum citești o transcriere","How to read a transcription")+'</h3>'+
-    '<p><span class="say" tabindex="0" role="button" data-say="bela" data-say-ipa="ˈbela"><b style="color:var(--ink)">bela [ˈbela]</b></span> = <b style="color:var(--ink)">BE</b>-la · <span class="say" tabindex="0" role="button" data-say="lehii" data-say-ipa="leˈhiː"><b style="color:var(--ink)">lehii [leˈhiː]</b></span> = le-<b style="color:var(--ink)">HII</b> · <span class="say" tabindex="0" role="button" data-say="chivrassha" data-say-ipa="tʃivˈɾaʃʃa"><b style="color:var(--ink)">chivrassha [tʃivˈɾaʃʃa]</b></span> = civ-<b style="color:var(--ink)">RAȘ</b>-șa. '+
-    t("Semnul <b style=\"color:var(--ink)\">ˈ</b> arată silaba accentuată, iar <b style=\"color:var(--ink)\">ː</b> o vocală lungă.",
-      "The mark <b style=\"color:var(--ink)\">ˈ</b> shows the stressed syllable, and <b style=\"color:var(--ink)\">ː</b> a long vowel.")+'</p>'+
+    ruleExamples+
     '<p>'+t("Atinge un simbol ca să-i auzi sunetul și un exemplu ca să auzi cuvântul, rostit fluid cu vocea masculină englezească pregenerată, aceeași pe orice dispozitiv; apăsare lungă = lent. Butonul cu difuzor, lângă IPA și Termeni, pornește/oprește sunetul la atingere peste tot. Sunetele q, ʁ și ɾ nu au echivalent englezesc, deci sunt aproximate (k adânc, r gutural, r scurt).",
       "Tap a symbol to hear its sound and an example to hear the word, spoken fluidly in the pregenerated male English voice, the same on every device; long-press = slow. The speaker button, next to IPA and Terms, turns tap-to-hear sound on/off everywhere. The sounds q, ʁ and ɾ have no English equivalent, so they are approximated (deep k, throaty r, quick r).")+'</p>'+
-    '<p><b style="color:var(--ink)">θ '+t("sau","or")+' ð?</b> '+
-    t("Aceeași poziție a limbii între dinți: <b style=\"color:var(--ink)\">θ</b> e surd, doar aer, ca th din <i>think</i> (qithana); <b style=\"color:var(--ink)\">ð</b> e sonor, cu voce, ca th din <i>this</i> (jedhii). E aceeași pereche ca s/z sau f/v. În scrierea latină: <b style=\"color:var(--ink)\">th = θ</b>, <b style=\"color:var(--ink)\">dh = ð</b>.",
-      "Same tongue position between the teeth: <b style=\"color:var(--ink)\">θ</b> is voiceless, air only, like th in <i>think</i> (qithana); <b style=\"color:var(--ink)\">ð</b> is voiced, like th in <i>this</i> (jedhii). It is the same pair as s/z or f/v. In Latin spelling: <b style=\"color:var(--ink)\">th = θ</b>, <b style=\"color:var(--ink)\">dh = ð</b>.")+'</p></div>'+
+    thetaPara+'</div>'+
     rows+
     '<p class="ipanote"><b>'+t("Din scrierea latină în IPA:","From Latin spelling to IPA:")+'</b></p>'+
-    '<div class="spellmap"><span>sh → <b>ʃ</b></span><span>th → <b>θ</b></span><span>dh → <b>ð</b></span><span>ch → <b>tʃ</b></span><span>j → <b>dʒ</b> / <b>ʒ</b> (<i>ojij</i> [ˈoʒiʒ])</span><span>y → <b>j</b></span><span>aa / ii / uu → <b>aː / iː / uː</b></span></div>'+
-    '<p class="ipanote">'+
-    t("Simbolurile <b>p</b>, <b>ʔ</b> și <b>x</b> nu apar niciodată în IPA-ul simplificat al celor 437 de intrări, deci nu ai nevoie de ele pentru dicționar. <b>ʒ</b> singur apare în cuvinte ca <i>ojij</i> [ˈoʒiʒ] „tăcere”, <i>ozjim</i> [ˈoʒim] „vânt” și <i>dhonij</i> [ˈðoniʒ] „sunet” (în <i>jiya</i> [ˈðʒija] IPA-ul rămâne suspect, marcat <span class=\"unv\">UNVERIFIED</span>); în rest e parte din <b>dʒ</b>, ca în <i>jaha</i>. Doar patru sunete nu au echivalent real în română sau engleză și sunt aproximate: <b>q</b>, <b>ʁ</b> și, pentru română, <b>θ</b> și <b>ð</b>.",
-      "The symbols <b>p</b>, <b>ʔ</b> and <b>x</b> never appear in the simplified IPA of the 437 entries, so you do not need them for the dictionary. Standalone <b>ʒ</b> appears in words like <i>ojij</i> [ˈoʒiʒ] “silence”, <i>ozjim</i> [ˈoʒim] “wind” and <i>dhonij</i> [ˈðoniʒ] “sound” (in <i>jiya</i> [ˈðʒija] the IPA stays suspect, marked <span class=\"unv\">UNVERIFIED</span>); elsewhere it is part of <b>dʒ</b>, as in <i>jaha</i>. Only four sounds have no real English or Romanian equivalent and are approximated: <b>q</b>, <b>ʁ</b> and, for Romanian, <b>θ</b> and <b>ð</b>.")+'</p>'+
+    spellMap+ipaNote+
     '<div style="height:18px"></div><button class="btn ghost wide" id="ipaclose2">'+t("Închide","Close")+'</button></div>';
   $("#ipahelp").classList.add("open");
   $("#ipabox").scrollTop=0;
@@ -1629,7 +1708,7 @@ const TERM_GROUPS=[
 ["person","persoană","Cine face acțiunea, marcat prin terminația verbului — nu ai nevoie de pronume.","Who does the action, marked by the verb's ending — you do not need a pronoun.","belii „eu țin”, belaash „tu ții”, belaaha „el ține”","belii “I hold”, belaash “you hold”, belaaha “he/she holds”"],
 ["first / second / third person","persoana I / a II-a / a III-a","I = eu/noi (vorbitorul), II = tu/voi (cel căruia îi vorbești), III = el/ea/ei (despre cine vorbești).","1st = I/we (the speaker), 2nd = you (the one spoken to), 3rd = he/she/they (the one spoken about).","belii (I sg.), belaash (II sg.), belaaha (III sg.)","belii (1st sg.), belaash (2nd sg.), belaaha (3rd sg.)"],
 ["singular / plural (number)","singular / plural (număr)","Unul singur vs mai mulți. La verbe, persoanele II și III plural au aceeași formă.","One vs more than one. In verbs, the 2nd and 3rd person plural share one form.","beliim „noi ținem”, belaak „voi/ei țineți/țin”","beliim “we hold”, belaak “you/they hold”"],
-["relative form","formă relativă","Forma în -bit/-bet folosită în propoziții de tip „cel care…”.","The -bit/-bet form used in “the one who…” clauses.","belaabit „(cel) care ține” (sg.), belaabet (pl.)","belaabit “(the one) who holds” (sg.), belaabet (pl.)"]
+["relative form","formă relativă","Transformă verbul într-un grup de tip „cel care… / cei care…”: nu e o întrebare („cine?”), ci numește persoana care face acțiunea. Singularul se termină de obicei în -bit, pluralul în -bet.","Turns the verb into a “the one who… / the ones who…” phrase: it is not a question (“who?”), it names the person doing the action. The singular usually ends in -bit, the plural in -bet.","belaabit „(cel) care ține” (sg.), belaabet (pl.)","belaabit “(the one) who holds” (sg.), belaabet (pl.)"]
 ]],
 ["Substantivul: cazurile","The noun: the cases",[
 ["case","caz","Eticheta de rol a substantivului în propoziție: cine face, pe cine, al cui, unde, încotro, de unde. Sunt șase cazuri.","The noun's role label in the sentence: who does it, whom, whose, where, where to, where from. There are six cases.","ishi „moment” își schimbă forma după rol: ish, isha, nishi…","ishi “moment” changes form by role: ish, isha, nishi…"],
@@ -1637,6 +1716,7 @@ const TERM_GROUPS=[
 ["nominative","nominativ","Subiectul — cine/ce face acțiunea. La singular e forma de dicționar.","The subject — who/what does the action. In the singular it is the dictionary form.","ishi „moment” (sg.), iishi „momente” (pl.)","ishi “moment” (sg.), iishi “moments” (pl.)"],
 ["accusative","acuzativ","Obiectul direct — pe cine/ce. Adesea coincide cu nominativul la singular, dar diferă la plural.","The direct object — whom/what. It often coincides with the nominative in the singular, but differs in the plural.","ish (acuzativ sg.), iish (acuzativ pl.)","ish (accusative sg.), iish (accusative pl.)"],
 ["genitive (dependent)","genitiv (dependent)","Posesia — „al, a, ai, ale” — și cazul cerut de prepoziții ca belal „fără”, ru „pentru”. Se mai numește „dependent”.","Possession — “of” — and the case required by prepositions like belal “without”, ru “for”. Also called the “dependent”.","isha „al momentului” (genitiv sg.)","isha “of the moment” (genitive sg.)"],
+["possessive","posesiv","Arată al cui e ceva: „al meu, al tău, al lui/ei”. O formă posesivă de persoana I singular înseamnă „…-ul meu / …-a mea”.","Shows whose something is: “my, your, his/her”. A 1st-person possessive form means “my …”.","meu, tău, lui/ei — al cui e","my, your, his/her — whose it is"],
 ["locative","locativ","Locul — unde? „în, la, pe”, adesea cu prefixul un-/n-.","Place — where? “in, at, on”, often with the prefix un-/n-.","nishi „în moment”, un-reshim „în deșert”","nishi “in the moment”, un-reshim “in the desert”"],
 ["allative","alativ","Direcția — încotro, spre cine? „spre, către, la”, adesea cu prefixul a-/h-.","Direction — where to, towards whom? “towards, to”, often with the prefix a-/h-.","hish „spre moment”, a-gef „la drum! să mergem”","hish “towards the moment”, a-gef “to the path! let's go”"],
 ["ablative","ablativ","Proveniența — de unde? „din, de la”, adesea cu prefixul is-/s-.","Origin — from where? “from, out of”, often with the prefix is-/s-.","sisha „din moment”, is-reshma „din deșert”","sisha “from the moment”, is-reshma “from the desert”"],
@@ -1667,9 +1747,10 @@ function openTermsHelp(opener,keepFocus){
   const groups=TERM_GROUPS.map((g,gi)=>
     '<h4 id="termgroup-'+gi+'">'+esc(t(g[0],g[1]))+'</h4>'+
     '<table class="terms"><thead>'+head+'</thead><tbody>'+
-    g[2].map(r=>'<tr><td class="term-en" data-l="EN">'+esc(r[0])+'</td><td class="term-ro" data-l="RO">'+esc(r[1])+'</td>'+
-      '<td data-l="'+t("Explicație","Explanation")+'">'+esc(t(r[2],r[3]))+'</td>'+
-      '<td class="term-ex" data-l="'+t("Exemplu","Example")+'">'+esc(t(r[4],r[5]))+'</td></tr>').join("")+
+    g[2].map(r=>{const prot=exerciseProtectedTokens(currentExerciseForHelp());
+      return '<tr><td class="term-en" data-l="EN">'+esc(r[0])+'</td><td class="term-ro" data-l="RO">'+esc(r[1])+'</td>'+
+      '<td data-l="'+t("Explicație","Explanation")+'">'+esc(prot.size?safeTermExpl(r,r[0],prot):t(r[2],r[3]))+'</td>'+
+      '<td class="term-ex" data-l="'+t("Exemplu","Example")+'">'+esc(prot.size?safeTermExample(r,r[0],prot):t(r[4],r[5]))+'</td></tr>';}).join("")+
     '</tbody></table>').join("");
   $("#termsbox").innerHTML=
     '<div class="ipahead termshead"><h3>'+t("Termeni explicați","Terms explained")+'<small>'+
@@ -1724,6 +1805,7 @@ const GRAMMAR_HINT_ALIASES=[
  {k:"imperative",a:["imperativ","imperative"]},
  {k:"conjugation",a:["conjugare","conjugat","conjugation","conjugated"]},
  {k:"relative form",a:["relativ","relative"]},
+ {k:"possessive",a:["posesiv","posesiva","possessive"]},
  {k:"degree (of comparison)",a:["grad","degree"]},
  {k:"positive",a:["pozitiv","positive"]},
  {k:"comparative",a:["comparativ","comparative"]},
@@ -1773,6 +1855,208 @@ const GRAMMAR_HINT_ALIASES=[
 ];
 const termRowByEn={};
 TERM_GROUPS.forEach(g=>g[2].forEach(r=>{if(!termRowByEn[r[0]])termRowByEn[r[0]]=r;}));
+/* Exemplele din ajutor nu au voie să explice un cuvânt din exercițiul curent
+   (lehii „safe” dat ca exemplu de adjectiv chiar când lehii e răspunsul).
+   Exemplele rămân, dar segmentul care atinge cuvântul-țintă, răspunsul,
+   opțiunile sau glosele lor se taie; dacă nu rămâne niciun segment curat,
+   exemplul se înlocuiește cu unul construit dintr-un alt cuvânt, din afara
+   exercițiului. Aceeași regulă în caseta de sub exercițiu și în panourile
+   IPA/Termeni deschise în timpul unui exercițiu. */
+const HELP_STOP=new Set(("the a an of to who whom one ones form forms meaning what how do you say in chakobsa is are was were be been with into onto for from by at on as it its he she they we i and or but if " +
+  "cel cei care forma forme de la un o si cu pe pentru al ai ale lui ei este sunt era fi fost se sa nu mai din spre catre prin sub peste intre sau dar daca " +
+  "singular plural person persoana relative relativ standard imperfective imperfectiv perfective perfectiv").split(" "));
+function helpTokens(text){
+  return norm(String(text||"").replace(/<[^>]*>/g," ").replace(/\[[^\]]*\]/g," "))
+    .split(/[\s-]+/).filter(w=>w&&!HELP_STOP.has(w)&&(w.length>=2||/^[a-z]$/.test(w)));
+}
+function exerciseProtectedTokens(ex){
+  const prot=new Set();
+  if(!ex)return prot;
+  const addText=text=>{helpTokens(text).forEach(w=>prot.add(w));};
+  const addEntry=e=>{
+    if(!e)return;
+    addText(e.form);
+    /* toată paradigma cuvântului din exercițiu e protejată: exemplul de
+       ajutor nu folosește nici altă formă a aceluiași verb/substantiv
+       (belaabet nu rămâne ca exemplu când răspunsul e belaabit) */
+    const paradigm=FORMS[e.form];
+    if(paradigm)paradigm[1].forEach(v=>{if(validForm(v))addText(v);});
+    ["en","ro"].forEach(lang=>{
+      addText(inLang(lang,()=>glossShort(e)));
+      addText(lang==="en"?enFirst(e):roFirst(e));
+    });
+  };
+  addText(ex.answer);addText(ex.word);addText(ex.shown);
+  (ex.options||[]).forEach(addText);
+  (ex.acceptForms||[]).forEach(addText);
+  (ex.accept||[]).forEach(addText);
+  (ex.tiles||[]).forEach(addText);
+  addEntry(ex.entry);
+  (ex.pairs||[]).forEach(addEntry);
+  (ex.optEntries||[]).forEach(addEntry);
+  (ex.hintEntries||[]).forEach(addEntry);
+  if(ex.tileIpa)Object.values(ex.tileIpa).forEach(addEntry);
+  [ex.title,ex.sub].forEach(text=>{
+    if(!text)return;
+    const re=/[„“"]([^”"]+)[”"]/g;let m;
+    while((m=re.exec(String(text))))addText(m[1]);
+  });
+  return prot;
+}
+function currentExerciseForHelp(){
+  try{return (typeof L!=="undefined"&&L&&L.queue&&L.queue[L.i])||null;}catch(e){return null;}
+}
+function exampleSegments(example){
+  const out=[];let cur="",quote="",depth=0;
+  const s=String(example||"");
+  for(let i=0;i<s.length;i++){
+    const c=s[i];
+    if(quote){cur+=c;if(c==="”"||c==='"')quote="";continue;}
+    if(c==="„"||c==="“"||c==='"'){quote=c;cur+=c;continue;}
+    if(c==="(")depth++;
+    if(c===")")depth=Math.max(0,depth-1);
+    if(!depth&&(c===";"||c===",")&&s[i+1]===" "){out.push(cur.trim());cur="";i++;continue;}
+    cur+=c;
+  }
+  if(cur.trim())out.push(cur.trim());
+  return out.filter(Boolean);
+}
+const EXPL_GENERIC=new Set(("face termina persoana actiunea actiune cuvant cuvantul verb verbul substantiv adjectiv obiect subiect particula interjectie expresie adverb pronume prepozitie conjunctie numeral primeste sta arata descrie " +
+  "person action word verb noun adjective object subject particle interjection expression adverb pronoun preposition conjunction numeral make makes made do does done end ends ending show shows describe describes receive receives stand stands accusative nominative genitive locative allative ablative acuzativ nominativ genitiv locativ alativ ablativ").split(" "));
+const segmentClashes=(seg,prot,ignore)=>!!prot&&helpTokens(seg).some(w=>prot.has(w)&&!(ignore&&ignore.has(w)));
+function safePickEntry(forms,pos,prot){
+  const cand=(forms||[]).map(f=>BYFORM[f]).filter(Boolean)
+    .concat(pos?ENTRIES.filter(e=>e.pos===pos&&!/ /.test(e.form)):[]);
+  return cand.find(e=>!prot.has(norm(e.form))&&!segmentClashes(enFirst(e),prot)&&!segmentClashes(roFirst(e),prot))||null;
+}
+function fallbackTermExample(k,prot){
+  const q=x=>t("„","“")+x+t("”","”");
+  const exEntry=e=>e?e.form+" "+q(glossFirst(e)):"";
+  const verb=safePickEntry(["heshya","jila","leda","chuka","mara","omaakatha","bela"],"v.",prot);
+  const noun=safePickEntry(["reshim","belik","shadaut","fadil","ishi","belil"],"n.",prot);
+  const adj=safePickEntry(["reshii","jedhii","afii","cheshii","lehii"],"adj.",prot);
+  const fv=(e,key)=>e?formVal(e,key):null;
+  const vEx=(key)=>verb&&fv(verb,key)?fv(verb,key)+" "+q(formConcreteMeaning(verb,key)):"";
+  const nEx=(key)=>noun&&fv(noun,key)?fv(noun,key)+" "+q(formConcreteMeaning(noun,key)):"";
+  const aEx=(key)=>adj&&fv(adj,key)?fv(adj,key)+" "+q(formConcreteMeaning(adj,key)):"";
+  const formOnly=(pos,desc,generic)=>{const e=ENTRIES.find(x=>x.pos===pos&&!/ /.test(x.form)&&!prot.has(norm(x.form)));return e?e.form+desc:(generic||"");};
+  let out="";
+  switch(k){
+    case "noun (n.)": case "lemma / entry": case "citation form": case "orthographic form":
+    case "typographic form": case "phonetic form / IPA": case "etymology": case "part of speech":
+    case "definition / gloss": case "usage note / extra information": case "modifier":
+    case "case": case "declension": case "derivation": case "inflection / inflected form":
+      out=exEntry(noun||verb);break;
+    case "verb (v.)": case "conjugation": out=verb?t("tabelul lui ","the table of ")+verb.form+" "+q(glossFirst(verb)):"";break;
+    case "adjective (adj.)": out=exEntry(adj);break;
+    case "adverb (adv.)": out=exEntry(safePickEntry(["hiili","vadzih"],"adv.",prot))||formOnly("adv.",t(" — adverb (cum, când sau unde)"," — an adverb (how, when or where)"),t("modifică verbul","modifies the verb"));break;
+    case "pronoun (pron.)": out=exEntry(safePickEntry(["mem","kaah","ne","she","ho"],"pron.",prot));break;
+    case "preposition (prep.)": out=exEntry(safePickEntry(["belal","ru"],"prep.",prot));break;
+    case "conjunction (conj.)": out=exEntry(safePickEntry(["hu","hi"],"conj.",prot))||formOnly("conj.",t(" — conjuncție (leagă cuvinte)"," — a conjunction (joins words)"),t("leagă cuvinte sau propoziții","joins words or clauses"));break;
+    case "numeral (num.)": out=exEntry(safePickEntry(["bari","kin","dem"],"num.",prot));break;
+    case "particle (part.)": out=exEntry(safePickEntry(["so"],"part.",prot))||formOnly("part.",t(" — particulă (cuvânt mic, fără flexiune)"," — a particle (small word, no inflection)"),t("cuvânt mic, invariabil","a small, unchanging word"));break;
+    case "interjection (interj.)": out=exEntry(safePickEntry(["hann","charra"],"interj.",prot))||formOnly("interj.",t(" — interjecție (reacție scurtă)"," — an interjection (short reaction)"),t("reacție scurtă","a short reaction"));break;
+    case "expression (expr.)": out=exEntry(safePickEntry(["a-gef","shaidih chana"],"expr.",prot));break;
+    case "proper noun (prop. n.)": out=exEntry(safePickEntry(["jamis","arrakis"],"prop. n.",prot));break;
+    case "relative form":
+      out=verb?[vEx("std.impf.relsg"),vEx("std.impf.relpl")].filter(Boolean).join(", "):"";break;
+    case "aspect": out=verb?verb.form+" "+q(glossFirst(verb))+" / "+fv(verb,"std.perf.inf"): "";break;
+    case "imperfective": out=[vEx("std.impf.1sg"),vEx("std.impf.3sg")].filter(Boolean).join(", ");break;
+    case "perfective": out=[vEx("std.perf.1sg"),vEx("std.perf.inf")].filter(Boolean).join(", ");break;
+    case "voice": case "standard (voice)": out=verb?verb.form+" "+q(glossFirst(verb)):"";break;
+    case "causative": out=vEx("caus.impf.inf");break;
+    case "passive": out=vEx("pass.impf.inf");break;
+    case "infinitive": case "principal parts":
+      out=verb?["std.impf.inf","std.perf.inf","caus.impf.inf","caus.perf.inf","pass.impf.inf","pass.perf.inf"].map(key=>fv(verb,key)).filter(Boolean).join(", "):"";break;
+    case "imperative": out=vEx("std.imp");break;
+    case "person": case "first / second / third person":
+      out=[vEx("std.impf.1sg"),vEx("std.impf.2sg"),vEx("std.impf.3sg")].filter(Boolean).join(", ");break;
+    case "singular / plural (number)":
+      out=[vEx("std.impf.1pl"),vEx("std.impf.2/3pl")].filter(Boolean).join(", ");break;
+    case "nominative": out=[nEx("nom.sg"),nEx("nom.pl")].filter(Boolean).join(", ");break;
+    case "accusative": out=[nEx("acc.sg"),nEx("acc.pl")].filter(Boolean).join(", ");break;
+    case "genitive (dependent)": out=nEx("gen.sg");break;
+    case "locative": out=nEx("loc.sg");break;
+    case "allative": out=nEx("all.sg");break;
+    case "ablative": out=nEx("abl.sg");break;
+    case "singular / plural (noun)": out=[nEx("nom.sg"),nEx("nom.pl")].filter(Boolean).join(", ");break;
+    case "degree (of comparison)":
+      out=adj?["pos.nom","comp.nom","eq.nom","sup.nom"].map(key=>fv(adj,key)).filter(Boolean).join(", "):"";break;
+    case "positive": out=aEx("pos.nom");break;
+    case "comparative": out=aEx("comp.nom");break;
+    case "equative": out=aEx("eq.nom");break;
+    case "superlative": out=aEx("sup.nom");break;
+    case "agreement": out=[aEx("pos.gen"),aEx("sup.acc")].filter(Boolean).join(", ");break;
+    case "root": out=exEntry(verb||noun);break;
+    case "Herbert form": out=exEntry(safePickEntry(["shadaut"],"n.",prot));break;
+    case "derivational prefix": case "prefix": case "suffix": out=exEntry(noun||verb);break;
+    case "register (formal / informal)": out=exEntry(safePickEntry(["chivrassha"],"expr.",prot));break;
+    case "literal translation": out=exEntry(safePickEntry(["a-gef"],"expr.",prot));break;
+    case "possessive": out=t("meu, tău, lui/ei — al cui e","my, your, his/her — whose it is");break;
+    case "object": out=noun&&fv(noun,"acc.sg")?fv(noun,"acc.sg")+" "+q(glossFirst(noun))+t(" la acuzativ"," in the accusative"):"";break;
+    case "subject": out=noun&&fv(noun,"nom.sg")?fv(noun,"nom.sg")+" "+q(glossFirst(noun))+t(" la nominativ"," in the nominative"):"";break;
+    case "given name": out=exEntry(safePickEntry(["jamis","liiyet"],"prop. n.",prot));break;
+    default: out=exEntry(noun||verb||adj);
+  }
+  if(!out||segmentClashes(out,prot,EXPL_GENERIC)){
+    const generic={
+      "adverb (adv.)":t("modifică verbul","modifies the verb"),
+      "interjection (interj.)":t("reacție scurtă","a short reaction"),
+      "expression (expr.)":t("grup fix de cuvinte","a fixed group of words"),
+      "conjunction (conj.)":t("leagă cuvinte","joins words"),
+      "object":t("primește acțiunea","receives the action"),
+      "subject":t("face acțiunea","does the action")
+    }[k]||t("exemplu din afara exercițiului","an example from outside this exercise");
+    out=generic;
+  }
+  return out&&!segmentClashes(out,prot,EXPL_GENERIC)?out:"";
+}
+function safeTermExample(row,k,prot){
+  const example=LANG()==="en"?row[5]:row[4];
+  if(!prot||!prot.size)return example;
+  const kept=exampleSegments(example).filter(seg=>!segmentClashes(seg,prot));
+  if(kept.length)return kept.join(", ");
+  return fallbackTermExample(k,prot);
+}
+const TERM_EXPL_ALT={
+ "genitive (dependent)":["Posesia — „al, a, ai, ale” — și cazul cerut de unele prepoziții. Se mai numește „dependent”.",
+   "Possession — “of” — and the case required by some prepositions. Also called the “dependent”."],
+ "degree (of comparison)":["Cât de mult are lucrul însușirea: gradul de bază, mai mult, la fel de mult, cel mai mult. Chakobsa schimbă terminația, nu adaugă cuvinte.",
+   "How much of the quality the thing has: the base degree, more, as much, the most. Chakobsa changes the ending instead of adding words."],
+ "aspect":["Cum vezi acțiunea: în desfășurare (film) sau încheiată (fotografie). Chakobsa nu are timpuri, ci aspect.",
+   "How you view the action: in progress (a film) or completed (a photograph). Chakobsa has aspect, not tenses."]
+};
+function safeTermExpl(row,k,prot){
+  const expl=LANG()==="en"?row[3]:row[2];
+  if(!prot||!prot.size||!segmentClashes(expl.replace(/<[^>]*>/g," "),prot,EXPL_GENERIC))return expl;
+  const alt=TERM_EXPL_ALT[k];
+  if(alt)return LANG()==="en"?alt[1]:alt[0];
+  const kept=expl.split(/(?<=[.!?])\s+/).filter(sent=>!segmentClashes(sent,prot,EXPL_GENERIC));
+  if(kept.length)return kept.join(" ");
+  return expl.replace(/[\p{L}']+/gu,w=>prot.has(norm(w))?"…":w);
+}
+const IPA_EXPL_SAFE={
+ "ʃ":["sunetul sh, ca un ș prelungit","the sh sound"],
+ "θ":["th surd, doar aer","th, voiceless — air only"],
+ "ð":["th sonor, cu voce","th, voiced"],
+ "tʃ":["sunetul ch englezesc","the ch sound"],
+ "dʒ":["sunetul j englezesc, ca gi din „girafă”","the English j sound"],
+ "ɾ":["r bătut o dată","a tapped r"],
+ "q":["c din fundul gâtului","a deep k"],
+ "ʁ":["r gutural, din fundul gâtului","a throaty r, from the back of the throat"],
+ "ʒ":["sh sonor, ca j românesc","voiced sh, like the middle of measure"],
+ "j":["y din yes","y in yes"],
+ "w":["w englezesc, aproximativ „ua”","w in we"],
+ "ˈ":["accent principal: silaba următoare e accentuată","main stress: the next syllable is stressed"],
+ "ː":["vocală lungă, ținută de două ori mai mult","long vowel, held twice as long"],
+ "ˌ":["accent secundar, mai slab","secondary (weaker) stress"]
+};
+function safeIpaExpl(sym,prot){
+  const expl=LANG()==="en"?IPA_EN[sym]:IPA_RO[sym];
+  if(!prot||!prot.size||!segmentClashes(String(expl||"").replace(/<[^>]*>/g," "),prot))return expl;
+  const safe=IPA_EXPL_SAFE[sym];
+  return safe?(LANG()==="en"?safe[1]:safe[0]):expl;
+}
 function grammarTermsInExercise(ex){
   const raw=[ex.title||"",ex.sub||"",ex.shown||""].join(" ");
   const text=" "+raw.replace(/<[^>]*>/g," ").replace(/\[[^\]]*\]/g," ")
@@ -1796,11 +2080,22 @@ function grammarTermsInExercise(ex){
     }};
   drop("proper noun (prop. n.)","noun (n.)");
   drop("derivational prefix","prefix");
-  hits.sort((a,b)=>a.idx-b.idx);
+  /* la verb, singular/plural e numărul persoanei, nu al substantivului */
+  if(hits.some(h=>["relative form","person","imperfective","perfective","voice","standard (voice)","causative","passive"].includes(h.k))){
+    const numHit=hits.find(h=>h.k==="singular / plural (noun)");
+    if(numHit&&termRowByEn["singular / plural (number)"]){
+      numHit.k="singular / plural (number)";numHit.row=termRowByEn["singular / plural (number)"];
+    }
+  }
+  /* relativul și posesivul sunt termenii care chiar încurcă enunțul: rămân
+     primii în casetă, nu îngropați sub standard/imperfectiv/plural */
+  const prio=k=>k==="relative form"?0:k==="possessive"?1:2;
+  hits.sort((a,b)=>prio(a.k)-prio(b.k)||a.idx-b.idx);
+  const prot=exerciseProtectedTokens(ex);
   return hits.slice(0,6).map(h=>({
     label:(LANG()==="en"?h.row[0]:h.row[1]).replace(/\s*\([^)]*\)\s*$/,""),
-    expl:LANG()==="en"?h.row[3]:h.row[2],
-    example:LANG()==="en"?h.row[5]:h.row[4]}));
+    expl:safeTermExpl(h.row,h.k,prot),
+    example:safeTermExample(h.row,h.k,prot)}));
 }
 
 document.addEventListener("click",e=>{
@@ -2010,8 +2305,8 @@ const GRAMMAR_NOUN=[
   rule:"Pluralul se recunoaște adesea după vocala lungită sau dublată din prima silabă (ex. <i>ishi</i> [ˈiʃi] → <i>iishi</i> „momente”). Exersează toate cele șase cazuri la plural.",
   ruleEn:"The plural is often recognized by the lengthened or doubled vowel in the first syllable (e.g. <i>ishi</i> [ˈiʃi] → <i>iishi</i> “moments”). Practise all six cases in the plural."}
 ];
-const PERSON_RO={"1sg":"eu (pers. I sg.)","2sg":"tu (pers. II sg.)","3sg":"el/ea (pers. III sg.)","1pl":"noi (pers. I pl.)","2/3pl":"voi/ei (pers. II–III pl.)","relsg":"relativ sg. („care…”)","relpl":"relativ pl. („care…”)","inf":"infinitiv","imp":"imperativ"};
-const PERSON_EN={"1sg":"I (1st person sg.)","2sg":"you (2nd person sg.)","3sg":"he/she (3rd person sg.)","1pl":"we (1st person pl.)","2/3pl":"you/they (2nd–3rd person pl.)","relsg":"relative sg. (“who…”)","relpl":"relative pl. (“who…”)","inf":"infinitive","imp":"imperative"};
+const PERSON_RO={"1sg":"eu (pers. I sg.)","2sg":"tu (pers. II sg.)","3sg":"el/ea (pers. III sg.)","1pl":"noi (pers. I pl.)","2/3pl":"voi/ei (pers. II–III pl.)","relsg":"relativ singular — „cel care…”","relpl":"relativ plural — „cei care…”","inf":"infinitiv","imp":"imperativ"};
+const PERSON_EN={"1sg":"I (1st person sg.)","2sg":"you (2nd person sg.)","3sg":"he/she (3rd person sg.)","1pl":"we (1st person pl.)","2/3pl":"you/they (2nd–3rd person pl.)","relsg":"relative singular — “the one who…”","relpl":"relative plural — “the ones who…”","inf":"infinitive","imp":"imperative"};
 const personLabel=k=>(LANG()==="en"?PERSON_EN:PERSON_RO)[k]||k;
 const GRAMMAR_VERB=[
  {title:"Imperfectiv: eu, tu, el",titleEn:"Imperfective: I, you, he/she",keys:["std.impf.1sg","std.impf.2sg","std.impf.3sg"],
@@ -2033,8 +2328,8 @@ const GRAMMAR_VERB=[
   rule:"<b>Pasivul</b> arată că subiectul suferă acțiunea: <i>belas</i> „a fi ținut”. Agentul („de către cine”) se introduce cu <i>isru</i> [isɾu]. Apostroful din forme ca <i>belaas'ha</i> se păstrează în scriere.",
   ruleEn:"The <b>passive</b> shows that the subject undergoes the action: <i>belas</i> “to be held”. The agent (“by whom”) is introduced with <i>isru</i> [isɾu]. The apostrophe in forms like <i>belaas'ha</i> is kept in the spelling."},
  {title:"Imperativ și forme relative",titleEn:"Imperative and relative forms",keys:["std.imp","caus.imp","pass.imp","std.impf.relsg","std.impf.relpl"],
-  rule:"<b>Imperativul</b> (porunca) coincide de obicei cu infinitivul: <i>bela</i> [ˈbela] „ține!”. Formele <b>relative</b> (în <i>-bit/-bet</i>) se folosesc în propoziții de tip „cel care…”.",
-  ruleEn:"The <b>imperative</b> (command) usually coincides with the infinitive: <i>bela</i> [ˈbela] “hold!”. The <b>relative</b> forms (in <i>-bit/-bet</i>) are used in clauses of the “the one who…” type."},
+  rule:"<b>Imperativul</b> (porunca) coincide de obicei cu infinitivul: <i>bela</i> [ˈbela] „ține!”. Formele <b>relative</b> (în <i>-bit</i> singular, <i>-bet</i> plural) transformă verbul în „cel care… / cei care…”: nu întreabă „cine?”, ci numesc persoana care face acțiunea.",
+  ruleEn:"The <b>imperative</b> (command) usually coincides with the infinitive: <i>bela</i> [ˈbela] “hold!”. The <b>relative</b> forms (in <i>-bit</i> singular, <i>-bet</i> plural) turn the verb into “the one who… / the ones who…”: they do not ask “who?”, they name the person doing the action."},
  {title:"Recapitulare: toate vocile",titleEn:"Review: all the voices",keys:["std.impf.3sg","std.perf.3sg","caus.impf.3sg","caus.perf.3sg","pass.impf.3sg","pass.perf.3sg"],
   rule:"Aceeași persoană (III sg.), șase combinații: standard / cauzativ / pasiv × imperfectiv / perfectiv. Dacă le recunoști pe acestea, poți citi orice tabel de conjugare din dicționar.",
   ruleEn:"The same person (3rd sg.), six combinations: standard / causative / passive × imperfective / perfective. If you recognize these, you can read any conjugation table in the dictionary."}
@@ -2468,8 +2763,8 @@ const STUDY=[
    words:["so","so ledii"],
    forms:[["bela","a ține / ține! (infinitiv = imperativ)","to hold / hold! (infinitive = imperative)"]]},
   {h:"Relativele: cel care…",hEn:"Relatives: the one who…",
-   p:"Formele verbale relative, în <b>-bit</b> (singular) și <b>-bet</b> (plural), construiesc „cel care…”: de la <i>bela</i>, <i>belaabit</i> „cel care ține”. Aceleași terminații sunt și pronume de sine stătătoare: <i>bit</i> „cel care”, <i>bet</i> „cei care”. Când vezi -bit la coada unui verb într-o frază, traduce-l mental cu „cel care” și propoziția se desface.",
-   pEn:"The relative verb forms, in <b>-bit</b> (singular) and <b>-bet</b> (plural), build “the one who…”: from <i>bela</i>, <i>belaabit</i> “the one who holds”. The same endings are also standalone pronouns: <i>bit</i> “the one who”, <i>bet</i> “the ones who”. When you see -bit at the tail of a verb in a phrase, translate it mentally as “the one who” and the sentence unpacks itself.",
+   p:"Formele verbale relative, în <b>-bit</b> (singular) și <b>-bet</b> (plural), construiesc „cel care…”: de la <i>bela</i>, <i>belaabit</i> „cel care ține”. Aceleași terminații sunt și pronume de sine stătătoare: <i>bit</i> „cel care”, <i>bet</i> „cei care”. Nu e o întrebare („cine?”): numește persoana care face acțiunea. Când vezi -bit la coada unui verb într-o frază, traduce-l mental cu „cel care” și propoziția se desface.",
+   pEn:"The relative verb forms, in <b>-bit</b> (singular) and <b>-bet</b> (plural), build “the one who…”: from <i>bela</i>, <i>belaabit</i> “the one who holds”. The same endings are also standalone pronouns: <i>bit</i> “the one who”, <i>bet</i> “the ones who”. It is not a question (“who?”): it names the person doing the action. When you see -bit at the tail of a verb in a phrase, translate it mentally as “the one who” and the sentence unpacks itself.",
    forms:[["belaabit","cel care ține (relativ singular)","the one who holds (relative singular)"],["belaabet","cei care țin (relativ plural)","the ones who hold (relative plural)"]],
    words:["bit","bet"]}],
  checks:[
@@ -3132,7 +3427,7 @@ function formsTableHTML(e,highlight){
   let h='<details open><summary><span class="pair">'+t("Tabel de forme","Form table")+unv+'</span></summary>';
   if(type==="v"){
     const get=k=>vals[VKEYS.indexOf(k)]||"—";
-    const rows=[["1sg",t("I singular","1st singular")],["2sg",t("II singular","2nd singular")],["3sg",t("III singular","3rd singular")],["1pl",t("I plural","1st plural")],["2/3pl",t("II–III plural","2nd–3rd plural")],["relsg",t("Relativ sg.","Relative sg.")],["relpl",t("Relativ pl.","Relative pl.")]];
+    const rows=[["1sg",t("I singular","1st singular")],["2sg",t("II singular","2nd singular")],["3sg",t("III singular","3rd singular")],["1pl",t("I plural","1st plural")],["2/3pl",t("II–III plural","2nd–3rd plural")],["relsg",t("Relativ singular („cel care…”)","Relative singular (“the one who…”)")],["relpl",t("Relativ plural („cei care…”)","Relative plural (“the ones who…”)")]];
     [["std","Standard"],["caus",t("Cauzativ","Causative")],["pass",t("Pasiv","Passive")]].forEach(v=>{
       h+='<table class="forms"><tr><th>'+v[1]+'</th><th>'+t("Imperfectiv","Imperfective")+'</th><th>'+t("Perfectiv","Perfective")+'</th></tr>';
       rows.forEach(r=>{h+='<tr><td>'+r[1]+'</td>'+cell(get(v[0]+".impf."+r[0]))+cell(get(v[0]+".perf."+r[0]))+'</tr>';});
@@ -3481,7 +3776,7 @@ function mcExercise(entry,r,dir){
       o.title=t("Ce înseamnă?","What does it mean?");
       o.sub=pairsHTML([esc(posName(entry.pos)),(entry.root&&entry.root!==entry.form)?esc(t("rădăcina: ","root: ")+entry.root):""]);
       o.options=optEntries.map(glossShort);o.answer=glossShort(entry);
-      o.explain=entry.form+ipaTxt(entry)+" = "+glossFull(entry);
+      o.explain=withFormOfContext(entry.form+ipaTxt(entry)+" = "+glossFull(entry),entry);
     };
     ex.relang(ex);return ex;
   }
@@ -3490,7 +3785,7 @@ function mcExercise(entry,r,dir){
   ex.relang=o=>{
     o.title=t("Cum se spune în Chakobsa: „","How do you say in Chakobsa: “")+glossShort(entry)+t("”?","”?");
     o.sub=pairsHTML([esc(posName(entry.pos))]);
-    o.explain=entry.form+ipaTxt(entry)+" = "+glossFull(entry);
+    o.explain=withFormOfContext(entry.form+ipaTxt(entry)+" = "+glossFull(entry),entry);
   };
   ex.relang(ex);return ex;
 }
@@ -3631,7 +3926,7 @@ function buildExercises(l){
       tex.relang=o=>{
         o.title=t("Scrie forma cerută: ","Write the requested form: ")+keyLabel(key)+t(" de la „"," of “")+e.form+t("”","”")+ipaTxt(e)+" ("+glossForFormEx(e,val)+")";
         o.sub=t("Scrie exact forma Chakobsa","Write the exact Chakobsa form");
-        o.explain=keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" = "+val;
+        o.explain=withFormContext(keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" = "+val,e,key,val);
       };
       tex.relang(tex);ex.push(tex);
     });
@@ -3645,7 +3940,7 @@ function buildExercises(l){
       mex.relang=o=>{
         o.title=t("Care e forma de ","What is the ")+keyLabel(key)+t("?"," form?");
         o.sub=esc(glossForFormEx(e,val));
-        o.explain=keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" = "+val;
+        o.explain=withFormContext(keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" = "+val,e,key,val);
       };
       mex.relang(mex);ex.push(mex);
     });
@@ -3789,7 +4084,7 @@ function formExercise(e,r,forceKey,altKeys){
     ex.relang=o=>{
       o.title=t("Care e forma de ","What is the ")+keyLabel(key)+t("?"," form?");
       o.sub=esc(glossForFormEx(e,val));
-      o.explain=keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" = "+val;
+      o.explain=withFormContext(keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" = "+val,e,key,val);
     };
     ex.relang(ex);return ex;
   }
@@ -3808,7 +4103,7 @@ function reverseFormExercise(e,r){
   ex.relang=o=>{
     o.title=t("Forma aceasta vine de la ce intrare din dicționar?","Which dictionary entry does this form come from?");
     o.sub=pairStartHTML(t("Indiciu: e forma de ","Hint: it is the "),keyLabel(key)+t(""," form"));
-    o.explain=val+" = "+keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" („"+glossShort(e)+"”)";
+    o.explain=withFormContext(val+" = "+keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" („"+glossShort(e)+"”)",e,key,val);
   };
   ex.relang(ex);return ex;
 }
@@ -3935,8 +4230,8 @@ function enShort(e){
   const m=s.match(/\(([^)]*)\)/);
   return m?m[1].replace(/\s+/g," ").trim():"";
 }
-function enFirst(e){return enShort(e).split(",")[0].trim();}
-function roFirst(e){return cleanShortGloss(e.short).split(",")[0].trim();}
+function enFirst(e){return expandedFormGloss(e,"en")||enShort(e).split(",")[0].trim();}
+function roFirst(e){return expandedFormGloss(e,"ro")||cleanShortGloss(e.short).split(",")[0].trim();}
 function cap(s){return s.charAt(0).toUpperCase()+s.slice(1);}
 
 /* --- fraze reale, ordonate după dificultate --- */
@@ -3993,11 +4288,11 @@ const PRON_EN={ne:["I","am"],she:["You","are"],ho:["He/she","is"],kaah:["You/the
 const PRON_RO_SENT={ne:["Eu","sunt"],she:["Tu","ești"],ho:["El/ea","este"],kaah:["Voi/ei","sunteți"]};
 const PRON_PERSON={ne:"1sg",she:"2sg",ho:"3sg",kaah:"2/3pl"};
 const TRANSITIVE=new Set(["bela","chuka","chukadha","dhika","kasha","mara","naza","noqa","noqadha","hajaga","jarama","lefadha","nakala","qazadha","qithala","seka","tukafa","vakala","vizadha","vizala","zaihala","zamaha","omaakatha","solaga","maraza","ruqa","yimatha"]);
-const EN_PAST={hold:"held",break:"broke",hear:"heard",give:"gave",speak:"spoke",drink:"drank",see:"saw",come:"came",go:"went",take:"took",make:"made",know:"knew",think:"thought",write:"wrote",find:"found",sleep:"slept",learn:"learned",shatter:"shattered"};
-const EN_PART={hold:"held",break:"broken",hear:"heard",give:"given",speak:"spoken",drink:"drunk",see:"seen",take:"taken",make:"made",know:"known",think:"thought",write:"written",find:"found",sleep:"slept"};
+const EN_PAST={hold:"held",break:"broke",hear:"heard",give:"gave",speak:"spoke",drink:"drank",see:"saw",come:"came",go:"went",take:"took",make:"made",know:"knew",think:"thought",write:"wrote",find:"found",sleep:"slept",learn:"learned",shatter:"shattered",do:"did",have:"had",be:"was"};
+const EN_PART={hold:"held",break:"broken",hear:"heard",give:"given",speak:"spoken",drink:"drunk",see:"seen",take:"taken",make:"made",know:"known",think:"thought",write:"written",find:"found",sleep:"slept",do:"done",have:"had",be:"been"};
 function enPast(base){return EN_PAST[base]||(base.endsWith("e")?base+"d":base.endsWith("y")?base.slice(0,-1)+"ied":/[^aeiou][aeiou][^aeiouwxy]$/.test(base)?base+base.slice(-1)+"ed":base+"ed");}
 function enPart(base){return EN_PART[base]||enPast(base);}
-function enThird(base){return /(s|x|z|ch|sh)$/.test(base)?base+"es":base.endsWith("y")?base.slice(0,-1)+"ies":base+"s";}
+function enThird(base){return base==="be"?"is":base==="have"?"has":base==="do"?"does":/(s|x|z|ch|sh)$/.test(base)?base+"es":base.endsWith("y")&&!/[^aeiou]y$/.test(base)?base+"s":base.endsWith("y")?base.slice(0,-1)+"ies":base+"s";}
 function simpleVerb(e){
   const m=e.en.match(/^to ([a-z]+)$/);
   return (e.pos==="v."&&m&&FORMS[e.form]&&!UNV_TABLES[e.form]&&!e.ipaUnv&&!/ /.test(e.form))?m[1]:null;
@@ -4117,6 +4412,104 @@ function sentenceExercise(pool,tier,r,avoid,dir){
   ex.relang(ex);return ex;
 }
 /* --- forma corectă în context (metoda 4) --- */
+/* Contextul rapid al formei corecte, pentru feedback: mențiunea a ce s-a
+   cerut rămâne (eticheta formei), iar după ea forma primește sensul ei
+   concret, ca exemplul din Termeni, dar pentru verbul/cuvântul învățat:
+   „omaakaathabet = “the ones who value””. În română sensul concret se dă
+   cu cadrul („cei care…”) plus infinitivul din dicționar, fără conjugări
+   românești inventate. */
+function verbPhraseEn(e){
+  let s=String(e.en||"").split(";")[0],out="",depth=0;
+  for(const c of s){if(c==="(")depth++;else if(c===")"){if(depth)depth--;}else if(!depth)out+=c;}
+  s=out.replace(/\s+/g," ").trim().split(",")[0].trim().toLowerCase();
+  if(s.startsWith("to "))return s.slice(3);
+  const m=s.match(/\bto ([a-z][a-z -]*)$/);
+  return m?m[1]:s;
+}
+function verbPhraseRo(e){return cleanShortGloss(e.short).split(",")[0].trim();}
+function enVerbForm(basePhrase,person,aspect,voice){
+  const words=basePhrase.split(" "),first=words[0],rest=words.slice(1).join(" ");
+  const tail=rest?" "+rest:"";
+  const third=first==="be"?"is":enThird(first);
+  const past=first==="be"?((person==="1sg"||person==="3sg"||person==="relsg")?"was":"were"):enPast(first);
+  const part=first==="be"?"been":enPart(first);
+  const bePres=person==="1sg"?"am":(person==="3sg"||person==="relsg")?"is":"are";
+  const bePast=(person==="1sg"||person==="3sg"||person==="relsg")?"was":"were";
+  if(voice==="caus")return aspect==="perf"?"made someone "+basePhrase:((person==="3sg"||person==="relsg")?"makes":"make")+" someone "+basePhrase;
+  if(voice==="pass")return (aspect==="perf"?bePast:bePres)+" "+part+tail;
+  if(aspect==="perf")return past+tail;
+  return ((person==="3sg"||person==="relsg")?third:first)+tail;
+}
+function formConcreteMeaning(e,key){
+  if(!e||!key||!FORMS[e.form])return "";
+  const type=FORMS[e.form][0],parts=key.split(".");
+  if(type==="v"){
+    const voice=parts[0],aspect=parts[1],person=parts[2];
+    if(LANG()==="en"){
+      const base=verbPhraseEn(e);
+      if(aspect==="imp")return cap(enVerbForm(base,"2sg","impf",voice))+"!";
+      if(person==="inf")return voice==="caus"?"to make someone "+base:voice==="pass"?"to be "+enVerbForm(base,"1sg","impf","pass").replace(/^am /,""):"to "+base;
+      if(person==="relsg")return "the one who "+enVerbForm(base,"relsg",aspect,voice);
+      if(person==="relpl")return "the ones who "+enVerbForm(base,"relpl",aspect,voice);
+      const subj={"1sg":"I","2sg":"you","3sg":"he/she","1pl":"we","2/3pl":"you/they"}[person]||person;
+      return subj+" "+enVerbForm(base,person,aspect,voice);
+    }
+    /* Contextul rapid RO se compune din glosa verbului, fără elipsă:
+       „cei care fac acțiunea de a prețui”, nu „cei care…” — forma
+       concretă, pentru verbul din exercițiu. */
+    const act="acțiunea de "+verbPhraseRo(e);
+    if(aspect==="imp")return voice==="caus"?"poruncă: fă pe cineva să facă "+act+"!":voice==="pass"?"poruncă pasivă: fii supus "+act.replace("acțiunea","acțiunii")+"!":"poruncă: fă "+act+"!";
+    if(person==="inf")return voice==="caus"?"a face pe cineva să facă "+act:voice==="pass"?"a fi supus "+act.replace("acțiunea","acțiunii"):verbPhraseRo(e);
+    const perf=aspect==="perf";
+    const agr={"1sg":["eu","fac","am încheiat","am făcut","sunt supus","am fost supus"],
+      "2sg":["tu","faci","ai încheiat","ai făcut","ești supus","ai fost supus"],
+      "3sg":["el/ea","face","a încheiat","a făcut","este supus","a fost supus"],
+      "1pl":["noi","facem","am încheiat","am făcut","suntem supuși","am fost supuși"],
+      "2/3pl":["voi/ei","faceți","ați încheiat","ați făcut","sunteți supuși","ați fost supuși"],
+      "relsg":["cel care","face","a încheiat","a făcut","este supus","a fost supus"],
+      "relpl":["cei care","fac","au încheiat","au făcut","sunt supuși","au fost supuși"]}[person];
+    if(!agr)return "";
+    if(voice==="caus")return agr[0]+" "+(perf?agr[3]:agr[1])+" pe cineva să facă "+act;
+    if(voice==="pass")return agr[0]+" "+(perf?agr[5]:agr[4])+" "+act.replace("acțiunea","acțiunii")+" (pasiv)";
+    return agr[0]+" "+(perf?agr[2]:agr[1])+" "+act;
+  }
+  if(type==="n"){
+    const gloss=glossFirst(e),plural=parts[1]==="pl";
+    const frame=LANG()==="en"
+      ?{nom:gloss,acc:"the "+gloss+" (object)",gen:"of the "+gloss,loc:"in/at the "+gloss,all:"towards the "+gloss,abl:"from the "+gloss}[parts[0]]
+      :{nom:gloss,acc:gloss+" (obiect direct)",gen:"posesie (al/a): "+gloss,loc:"în/la/pe + "+gloss,all:"spre/către + "+gloss,abl:"din/de la + "+gloss}[parts[0]];
+    return frame?frame+(plural?t(" (plural)"," (plural)"):""):"";
+  }
+  if(type==="a"){
+    const gloss=glossFirst(e);
+    const frame=LANG()==="en"
+      ?{pos:gloss,comp:"more "+gloss,eq:"as "+gloss+" as",sup:"most "+gloss}[parts[0]]
+      :{pos:gloss,comp:"mai "+gloss,eq:"la fel de "+gloss,sup:"cel mai "+gloss}[parts[0]];
+    if(!frame)return "";
+    const caseMark=parts[1]==="acc"?t(" (obiect)"," (object)"):parts[1]==="gen"?t(" (genitiv)"," (genitive)"):"";
+    return frame+caseMark;
+  }
+  return "";
+}
+function formRapidContext(e,key,val){
+  const concrete=formConcreteMeaning(e,key);
+  if(!concrete||!val)return "";
+  const q=x=>t("„","“")+x+t("”","”");
+  const lemmaGloss=FORMS[e.form]&&FORMS[e.form][0]==="v"
+    ?(LANG()==="en"?"to "+verbPhraseEn(e):verbPhraseRo(e)):glossFirst(e);
+  return t("Context rapid: ","Quick context: ")+val+" = "+q(concrete)+" — "+e.form+" "+q(lemmaGloss)+".";
+}
+function withFormContext(explain,e,key,val){
+  const ctx=formRapidContext(e,key,val);
+  return ctx?explain+" "+ctx:explain;
+}
+function withFormOfContext(explain,e){
+  const expanded=expandedFormGloss(e,LANG());
+  if(!expanded)return explain;
+  /* mențiunea exactă a formei cerute + contextul ei, într-o singură linie
+     desfăcută, în locul abrevierii din definiție („1s poss”) */
+  return e.form+ipaTxt(e)+" = "+expanded+(/[.!?]$/.test(expanded)?"":".");
+}
 function formMeaning(e,key){
   if(FORMS[e.form][0]==="v"){
     const parts=key.split(".");
@@ -4161,7 +4554,7 @@ function formContextExercise(pool,tier,r,avoid,keys){
     ex.relang=o=>{
       o.title=t("Alege forma corectă în context","Choose the correct form in context");
       o.sub="„"+esc(glossForFormEx(e,val))+"” · "+'<span class="pair">'+esc(e.form)+ipaHTML(e)+" ·</span> "+pairStartHTML(t("sens cerut: ","requested meaning: "),formMeaning(e,key),true);
-      o.explain=val+" = "+keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" („"+glossShort(e)+"”). "+t("Celelalte opțiuni sunt alte forme din același tabel.","The other options are other forms from the same table.");
+      o.explain=val+" = "+keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" („"+glossShort(e)+"”). "+formRapidContext(e,key,val)+" "+t("Celelalte opțiuni sunt alte forme din același tabel.","The other options are other forms from the same table.");
     };
     ex.relang(ex);return ex;
   }
@@ -4264,8 +4657,8 @@ function substitutionExercise(pool,tier,r,avoid,mode){
             t("Substituție: schimbă persoana","Substitution: change the person"),
             pairStartHTML(t("Sens acum: ","Meaning now: "),meaningOf(base))+" · "+
               '<span class="pair">'+t("Persoană nouă: ","New person: ")+esc(personLabel(target))+'</span> · '+rewriteHint(),
-            answer+" = "+keyLabel(tKey)+t(" de la "," of ")+base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”). "+
-              t("Înainte era ","Before it was ")+base.form+" ("+keyLabel(base.key)+")."],
+            withFormContext(answer+" = "+keyLabel(tKey)+t(" de la "," of ")+base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”). "+
+              t("Înainte era ","Before it was ")+base.form+" ("+keyLabel(base.key)+").",base.verb,tKey,cap(tForm))],
             {longInput:true,hintEntries:base.entries});
         }
       }
@@ -4299,8 +4692,8 @@ function substitutionExercise(pool,tier,r,avoid,mode){
         t("Substituție: schimbă aspectul","Substitution: change the aspect"),
         pairStartHTML(t("Sens acum: ","Meaning now: "),meaningOf(base))+" · "+
           pairStartHTML(t("Aspect nou: ","New aspect: "),aspectLabel(targetAspect),true)+" · "+rewriteHint(),
-        answer+" = "+keyLabel(tKey)+t(" de la "," of ")+base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”). "+
-          t("Înainte era ","Before it was ")+base.form+" ("+keyLabel(base.key)+")."],
+        withFormContext(answer+" = "+keyLabel(tKey)+t(" de la "," of ")+base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”). "+
+          t("Înainte era ","Before it was ")+base.form+" ("+keyLabel(base.key)+").",base.verb,tKey,cap(tForm))],
         {longInput:true,hintEntries:base.entries});
     }
     if(m==="object"&&tier>=3){
@@ -4321,7 +4714,7 @@ function substitutionExercise(pool,tier,r,avoid,mode){
         pairStartHTML(t("Sens acum: ","Meaning now: "),meaningOf(base))+" · "+
           '<span class="pair">'+t("Obiect nou: ","New object: ")+sayWordHTML(fresh)+" „"+esc(glossShort(fresh))+'”</span> · '+rewriteHint(),
         answer+" "+pairStartTxt(t("Obiectul nou la ","The new object in the "),keyLabel(base.objectKey))+
-          t(" de la "," of ")+fresh.form+ipaTxt(fresh)+" = "+newForm+"."],
+          t(" de la "," of ")+fresh.form+ipaTxt(fresh)+" = "+newForm+". "+formRapidContext(fresh,base.objectKey,newForm)],
         {longInput:true,acceptForms:accept,hintEntries:base.entries.concat([fresh])});
     }
     if(m==="word"){
@@ -4361,7 +4754,7 @@ function substitutionExercise(pool,tier,r,avoid,mode){
           t("Substituție: schimbă verbul","Substitution: change the verb"),
           pairStartHTML(t("Sens acum: ","Meaning now: "),meaningOf(base))+" · "+
             '<span class="pair">'+t("Verb nou: ","New verb: ")+sayWordHTML(fresh)+" „"+esc(glossShort(fresh))+'”</span> · '+rewriteHint(),
-          answer+" = "+keyLabel(base.key)+t(" de la "," of ")+fresh.form+ipaTxt(fresh)+" („"+glossShort(fresh)+"”)."],
+          withFormContext(answer+" = "+keyLabel(base.key)+t(" de la "," of ")+fresh.form+ipaTxt(fresh)+" („"+glossShort(fresh)+"”).",fresh,base.key,newForm)],
           {longInput:true,acceptForms:accept,hintEntries:base.entries.concat([fresh])});
       }
     }
@@ -4420,8 +4813,8 @@ function typedCompletionExercise(pool,tier,r,avoid,mode){
         pairStartHTML(t("Sens: ","Meaning: "),meaningOf(base))+" · "+
           '<span class="pair">'+esc(base.verb.form)+ipaHTML(base.verb)+" „"+esc(glossShort(base.verb))+'”</span> · '+
           pairStartHTML(t("sens cerut: ","requested meaning: "),keyLabel(base.key),true),
-        base.ck+" = "+meaningOf(base)+" "+base.form+" = "+keyLabel(base.key)+t(" de la "," of ")+
-          base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”)."],
+        withFormContext(base.ck+" = "+meaningOf(base)+" "+base.form+" = "+keyLabel(base.key)+t(" de la "," of ")+
+          base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”).",base.verb,base.key,base.form)],
         {longInput:false,shownNoSay:true,acceptForms:accept,hintEntries:base.entries});
     }
     if(m==="object"&&tier>=2){
@@ -4435,8 +4828,8 @@ function typedCompletionExercise(pool,tier,r,avoid,mode){
         pairStartHTML(t("Sens: ","Meaning: "),meaningOf(base))+" · "+
           '<span class="pair">'+esc(base.object.form)+ipaHTML(base.object)+" „"+esc(glossShort(base.object))+'”</span> · '+
           pairStartHTML(t("sens cerut: ","requested meaning: "),keyLabel(base.objectKey),true),
-        base.ck+" = "+meaningOf(base)+" "+base.objectForm+" = "+keyLabel(base.objectKey)+t(" de la "," of ")+
-          base.object.form+ipaTxt(base.object)+" („"+glossShort(base.object)+"”)."],
+        withFormContext(base.ck+" = "+meaningOf(base)+" "+base.objectForm+" = "+keyLabel(base.objectKey)+t(" de la "," of ")+
+          base.object.form+ipaTxt(base.object)+" („"+glossShort(base.object)+"”).",base.object,base.objectKey,base.objectForm)],
         {longInput:false,shownNoSay:true,acceptForms:accept,hintEntries:base.entries});
     }
   }
@@ -4461,7 +4854,7 @@ function correctMistakeExercise(pool,tier,r,avoid,mode){
           '<span class="pair">'+esc(base.object.form)+ipaHTML(base.object)+" „"+esc(glossShort(base.object))+'”</span> · '+
           t("O formă e greșită. ","One form is wrong. ")+rewriteHint(),
         base.ck+" "+t("Forma greșită ","The wrong form ")+wrongForm+" = "+keyLabel(wrongKey)+t(" de la "," of ")+
-          base.object.form+ipaTxt(base.object)+t("; obiectul cere ","; the object needs ")+keyLabel(base.objectKey)+" = "+base.objectForm+"."],
+          base.object.form+ipaTxt(base.object)+t("; obiectul cere ","; the object needs ")+keyLabel(base.objectKey)+" = "+base.objectForm+". "+formRapidContext(base.object,base.objectKey,base.objectForm)],
         {longInput:true,shownNoSay:true,hintEntries:base.entries});
     }
     if(m==="verb"&&tier>=3){
@@ -4490,7 +4883,7 @@ function correctMistakeExercise(pool,tier,r,avoid,mode){
             '<span class="pair">'+esc(base.verb.form)+ipaHTML(base.verb)+" „"+esc(glossShort(base.verb))+'”</span> · '+
             t("O formă e greșită. ","One form is wrong. ")+rewriteHint(),
           base.ck+" "+t("Forma greșită ","The wrong form ")+wrongForm+" = "+keyLabel(wrongKey)+t(" de la "," of ")+
-            base.verb.form+ipaTxt(base.verb)+t("; sensul cere ","; the meaning needs ")+keyLabel(base.key)+" = "+base.form+"."],
+            base.verb.form+ipaTxt(base.verb)+t("; sensul cere ","; the meaning needs ")+keyLabel(base.key)+" = "+base.form+". "+formRapidContext(base.verb,base.key,base.form)],
           {longInput:true,shownNoSay:true,hintEntries:base.entries});
         break;
       }
@@ -4519,7 +4912,7 @@ function transformationExercise(pool,tier,r,avoid,mode,opts){
         answer+" = "+keyLabel(tKey)+t(" de la "," of ")+base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”). "+
           (targetAspect==="perf"
             ?t("Perfectivul închide acțiunea — ca o fotografie, nu ca un film.","The perfective closes the action — like a photograph, not a film.")
-            :t("Imperfectivul lasă acțiunea în desfășurare — ca un film, nu ca o fotografie.","The imperfective leaves the action in progress — like a film, not a photograph."))],
+            :t("Imperfectivul lasă acțiunea în desfășurare — ca un film, nu ca o fotografie.","The imperfective leaves the action in progress — like a film, not a photograph."))+" "+formRapidContext(base.verb,tKey,tForm)],
         {longInput:true,hintEntries:base.entries});
     }
     if(m==="voice"&&(tier>=4||opts.allowVoice)){
@@ -4536,8 +4929,8 @@ function transformationExercise(pool,tier,r,avoid,mode,opts){
         t("Transformare: ","Transformation: ")+voiceLabel(fromVoice).split(" —")[0]+" → "+voiceLabel(targetVoice).split(" —")[0],
         pairStartHTML(t("Sens acum: ","Meaning now: "),meaningOf(base))+" · "+
           pairStartHTML(t("Voce nouă: ","New voice: "),voiceLabel(targetVoice),true)+" · "+rewriteHint(),
-        answer+" = "+keyLabel(tKey)+t(" de la "," of ")+base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”). "+
-          t("Înainte era ","Before it was ")+base.form+" ("+keyLabel(base.key)+")."],
+        withFormContext(answer+" = "+keyLabel(tKey)+t(" de la "," of ")+base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”). "+
+          t("Înainte era ","Before it was ")+base.form+" ("+keyLabel(base.key)+").",base.verb,tKey,cap(tForm))],
         {longInput:true,hintEntries:base.entries});
     }
   }
@@ -4565,7 +4958,7 @@ function typedFormCompletionExercise(e,key,r){
     t("Completează tastat: forma lipsă","Typed completion: the missing form"),
     "„"+esc(glossForFormEx(e,val))+"” · "+'<span class="pair">'+esc(e.form)+ipaHTML(e)+" ·</span> "+
       pairStartHTML(t("sens cerut: ","requested meaning: "),formMeaning(e,k),true),
-    val+" = "+keyLabel(k)+t(" de la "," of ")+e.form+ipaTxt(e)+" („"+glossShort(e)+"”)."],
+    withFormContext(val+" = "+keyLabel(k)+t(" de la "," of ")+e.form+ipaTxt(e)+" („"+glossShort(e)+"”).",e,k,val)],
     {longInput:false,shownNoSay:true,hintEntries:[e]});
 }
 function correctFormMistakeExercise(e,key,r){
@@ -4589,7 +4982,7 @@ function correctFormMistakeExercise(e,key,r){
       pairStartHTML(t("sens cerut: ","requested meaning: "),formMeaning(e,k),true)+
       (isAccObject?" · "+'<span class="pair">bellii = '+t("„am ținut”","“I held”")+'</span>':""),
     answer+" "+t("Forma greșită ","The wrong form ")+wrongForm+" = "+keyLabel(wrongKey)+t(" de la "," of ")+
-      e.form+ipaTxt(e)+t("; sensul cere ","; the meaning needs ")+keyLabel(k)+" = "+val+"."],
+      e.form+ipaTxt(e)+t("; sensul cere ","; the meaning needs ")+keyLabel(k)+" = "+val+". "+formRapidContext(e,k,val)],
     {shownNoSay:true,hintEntries:[e]});
 }
 
@@ -4737,7 +5130,7 @@ function freeExercise(pool,tier,r,avoid,dir){
       if(dir==="ck2en"){prompt=e.form+ipaTxt(e);answer=glossFirst(e);
         accept=glossShort(e).split(",").map(x=>x.trim()).filter(Boolean);}
       else{prompt=glossShort(e);answer=e.form;accept=[e.form,...sameGlossForms(e)];}
-      explain=e.form+ipaTxt(e)+" = "+glossFull(e)+".";
+      explain=withFormOfContext(e.form+ipaTxt(e)+" = "+glossFull(e)+".",e);
     }
     const langName=phraseEn?t("engleză","English"):t("română","English");
     o.title=dir==="ck2en"?t("Traducere liberă · Chakobsa → ","Free translation · Chakobsa → ")+langName
@@ -4769,7 +5162,7 @@ function vocabEnExercise(pool,r,avoid,dir){
       o.title=t("Ce înseamnă în română?","What does it mean in English?");
       o.sub=pairsHTML([esc(posName(e.pos))]);
       o.options=optEntries.map(glossShort);o.answer=glossShort(e);
-      o.explain=e.form+ipaTxt(e)+" = "+glossFull(e);
+      o.explain=withFormOfContext(e.form+ipaTxt(e)+" = "+glossFull(e),e);
     };
     ex.relang(ex);return ex;
   }
@@ -4778,7 +5171,7 @@ function vocabEnExercise(pool,r,avoid,dir){
   ex.relang=o=>{
     o.title=t("Cum se spune în Chakobsa: „","How do you say in Chakobsa: “")+glossShort(e)+t("”?","”?");
     o.sub=pairsHTML([esc(posName(e.pos))]);
-    o.explain=e.form+ipaTxt(e)+" = "+glossFull(e);
+    o.explain=withFormOfContext(e.form+ipaTxt(e)+" = "+glossFull(e),e);
   };
   ex.relang(ex);return ex;
 }
