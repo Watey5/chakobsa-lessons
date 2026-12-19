@@ -687,6 +687,58 @@ table.forms th{background-image:linear-gradient(0deg,rgba(232,179,75,.09),transp
   svg.desert .grain{opacity:.22}
   svg.desert .glint{opacity:.3}
 }
+/* ---- telefon: bara de sus sub cameră/notch + fără scroll lateral ----
+   viewport-fit=cover + status bar translucid (ecran principal / PWA)
+   înseamnă că pagina începe CHIAR de sub Dynamic Island/notch, deci
+   fiecare bară de sus (IPA/Terms/sunet/limbă pe toate ecranele,
+   inclusiv exercițiul) primește padding = env(safe-area-inset-top);
+   fundalul barei umple zona camerei, butoanele stau sub ea, accesibile.
+   Panourile de jos (cuvânt/IPA/termeni) sunt plafonate sub insulă.
+   Lateral: nimic nu mai poate împinge pagina/exercițiul pe orizontală
+   (indicatorul „pagini multiple” la scroll) — clip pe pagină, hidden
+   + overscroll-behavior pe containerele de exercițiu/panouri, iar
+   barele de sus încap pe lățimea telefonului fără să iasă din ecran. */
+:root{--sat:env(safe-area-inset-top,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+html,body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none}
+#main{padding-left:calc(16px + var(--sal));padding-right:calc(16px + var(--sar))}
+#stats{padding-top:calc(12px + var(--sat))}
+#side{padding-top:calc(26px + var(--sat))}
+.ltop{padding-top:calc(16px + var(--sat));padding-left:calc(18px + var(--sal));padding-right:calc(18px + var(--sar))}
+.sheetbox{max-height:min(88dvh,calc(100dvh - var(--sat) - 10px))}
+.ipabox{max-height:min(93dvh,calc(100dvh - var(--sat) - 10px))}
+.ipahead{flex-wrap:wrap}
+.ipahead h3{min-width:0}
+#lesson{overflow:hidden;overscroll-behavior:none}
+.lbody,.sheetbox,.ipabox{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.lbody>*,.lfoot .inner{max-width:100%}
+.lbody img,.lbody svg,.lbody table{max-width:100%}
+.lbody table.forms td:first-child{white-space:normal;overflow-wrap:anywhere}
+.headword,.fillblank,.headmeta,.opt,.mitem,.tile,.wchip,.feedback{overflow-wrap:anywhere}
+.opts,.matchgrid,.matchcol,.bank,.pool{min-width:0;max-width:100%}
+.matchgrid>*{min-width:0}
+.ltop .lbar{min-width:12px}
+.ltop .hearts,.ltop .testbadge{flex:none;white-space:nowrap}
+@media(max-width:560px){
+  #main{padding-left:calc(12px + var(--sal));padding-right:calc(12px + var(--sar))}
+  .ltop{gap:5px;padding-left:calc(12px + var(--sal));padding-right:calc(12px + var(--sar))}
+  .ltop .lclose{min-width:38px;padding:2px}
+  .ltop .testbadge{font-size:12px}
+  #stats{gap:4px}
+  #stats .ipabtn,#stats .termsbtn{padding:5px 6px;font-size:12px}
+  #stats .audiobtn,#stats .iconbtn{width:34px;height:38px;min-height:38px}
+  #stats .stat{padding:5px 6px;font-size:12.5px;gap:4px}
+  #stats .stat .ic{width:16px;height:16px}
+  #stats .langbtn{min-width:38px;padding:0 6px}
+  .sheetbar{gap:6px}
+  .topgroup{gap:6px}
+}
+@media(max-width:380px){
+  .ltop .ipabtn,.ltop .termsbtn{padding:5px 5px;font-size:11.5px}
+  .ltop .audiobtn{width:34px}
+  .ltop .langbtn{min-width:36px}
+  .ltop .testbadge{font-size:11px}
+  #stats .stat.xp{display:none}
+}
 </style>
 </head>
 <body>
