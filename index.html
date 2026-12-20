@@ -450,6 +450,16 @@ table.terms td.term-ex{color:var(--mut);font-weight:600}
 .studynote{color:var(--dim);font-size:13px;font-weight:700;margin:4px 0 0}
 .studybanner{background:rgba(232,179,75,.13);border:2px solid var(--sand-d);border-radius:var(--r);padding:14px 16px;margin:0 0 16px}
 .studybanner b{color:var(--sand)}
+.stagepill{display:inline-block;background:rgba(232,179,75,.14);border:1.5px solid var(--sand-d);color:var(--sand);border-radius:999px;padding:4px 12px;font-weight:900;font-size:13px;margin-bottom:12px}
+.stagerow{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.stagechip{border:1.5px solid var(--line);border-radius:999px;padding:6px 12px;font-weight:800;font-size:13px;color:var(--mut)}
+.stagechip b{color:var(--sand)}
+.guidedrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;padding:9px 0;border-bottom:1.5px solid var(--line);font-weight:700}
+.guidedrow:last-child{border-bottom:none}
+.guidedrow .w{font-weight:900;font-size:18px}
+.guidedrow .arrow{color:var(--sand);font-weight:900}
+.guidedrow .d{color:var(--mut)}
+
 .studybanner p{margin:4px 0 12px;font-weight:600;color:var(--mut)}
 
 /* ================= temă Dune: povestea primei cărți pe drumul lecțiilor ====
@@ -815,9 +825,9 @@ const validForm=v=>typeof v==="string"&&/[A-Za-zÀ-ÿ]/.test(v)&&!/^[-—–\s]+
 /* ================= STATE ================= */
 const LSKEY="chakobsa-lessons-v1";
 let S={xp:0,streak:0,lastDay:"",todayXp:0,todayDay:"",done:{},mastery:{},mistakes:[],theme:"dark",lang:"en",ipaBoth:false,audioOn:true,unlockAll:false,installDismissed:false,goal:30,
-  tests:{},checkpoints:{},drill:{},lastSig:{},lastTargets:{},weakLessons:[],study:{}};
+  tests:{},checkpoints:{},drill:{},lastSig:{},lastTargets:{},weakLessons:[],study:{},formMastery:{},streakFreeze:0};
 try{const raw=localStorage.getItem(LSKEY); if(raw) S=Object.assign(S,JSON.parse(raw));}catch(e){}
-S.tests=S.tests||{};S.checkpoints=S.checkpoints||{};S.drill=S.drill||{};S.lastSig=S.lastSig||{};S.lastTargets=S.lastTargets||{};S.weakLessons=S.weakLessons||[];S.study=S.study||{};
+S.tests=S.tests||{};S.checkpoints=S.checkpoints||{};S.drill=S.drill||{};S.lastSig=S.lastSig||{};S.lastTargets=S.lastTargets||{};S.weakLessons=S.weakLessons||[];S.study=S.study||{};S.formMastery=S.formMastery||{};S.streakFreeze=S.streakFreeze||0;
 if(S.lang!=="en"&&S.lang!=="ro")S.lang="en"; /* English by default for new visitors; a saved EN/RO preference is kept */ if(S.ipaBothDefaultV!==2){S.ipaBoth=false;S.ipaBothDefaultV=2;} /* GitHub build: approximate pronunciation in the chosen language only, unless turned on in Profile */ if(S.audioOn===undefined)S.audioOn=true;
 function save(){try{localStorage.setItem(LSKEY,JSON.stringify(S));}catch(e){}}
 function todayStr(){const d=new Date();return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();}
@@ -825,10 +835,24 @@ function touchDay(){
   const t=todayStr();
   if(S.todayDay!==t){S.todayXp=0;S.todayDay=t;}
 }
+/* Streak cu înghețare câștigată prin stăpânire: o zi ratată nu șterge
+   seria dacă ai un scut. Scutul se câștigă la fiecare modul de forme
+   terminat prima dată și la fiecare 7 zile de serie (max. 2). */
+let streakFreezeUsed=false;
 function bumpStreak(){
   const t=todayStr(); if(S.lastDay===t) return;
-  const y=new Date(Date.now()-864e5); const ys=y.getFullYear()+"-"+(y.getMonth()+1)+"-"+y.getDate();
-  S.streak=(S.lastDay===ys)?S.streak+1:1; S.lastDay=t;
+  const dayStr=ms=>{const d=new Date(ms);return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate();};
+  const yesterday=dayStr(Date.now()-864e5), twoDaysAgo=dayStr(Date.now()-2*864e5);
+  if(S.lastDay===yesterday)S.streak+=1;
+  else if(S.lastDay===twoDaysAgo&&(S.streakFreeze||0)>0&&S.streak>0){
+    S.streakFreeze-=1;S.streak+=1;streakFreezeUsed=true;
+  }else S.streak=1;
+  S.lastDay=t;
+  if(S.streak>0&&S.streak%7===0)S.streakFreeze=Math.min(2,(S.streakFreeze||0)+1);
+}
+function earnStreakFreeze(){
+  if((S.streakFreeze||0)>=2)return false;
+  S.streakFreeze=(S.streakFreeze||0)+1;return true;
 }
 touchDay();
 document.documentElement.dataset.theme=S.theme||"dark";
@@ -2241,6 +2265,7 @@ const ICONS={
  trophy:'<path d="M7 4h10v5a5 5 0 0 1-10 0V4z" fill="currentColor"/><path d="M7 5H4a3 3 0 0 0 3.2 5M17 5h3a3 3 0 0 1-3.2 5M12 14v3M8.5 21h7M12 17a3 3 0 0 1 3 3v1H9v-1a3 3 0 0 1 3-3z" fill="none" stroke="currentColor" stroke-width="2.2"/>',
  wave:'<path d="M2 17c3-5 7-5 10 0s7 5 10 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M2 11c3-5 7-5 10 0s7 5 10 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".55"/>',
  install:'<path d="M12 3v11M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 19h16" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+ shield:'<path d="M12 2.5 20 5.5v6c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10v-6z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
  target:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/>'
 };
 const ic=(n,cls)=>'<svg class="ic '+(cls||"")+'" viewBox="0 0 24 24" aria-hidden="true">'+ICONS[n]+'</svg>';
@@ -2364,11 +2389,11 @@ addUnit("primele","Unitatea 2 · Primele cuvinte","Unit 2 · First words","Salut
   chunkBalanced(firstWords,7).map((w,i)=>vocabLesson("Primele cuvinte "+(i+1),"First words "+(i+1),w)));
 addUnit("substantive","Unitatea 3 · Substantive","Unit 3 · Nouns","Toate substantivele, grupate după rădăcină","All the nouns, grouped by root","#e8b34b","book",
   chunkBalanced(nouns,18).map((w,i)=>vocabLesson("Substantive "+(i+1),"Nouns "+(i+1),w)));
-addUnit("cazuri","Unitatea 4 · Cazurile substantivului","Unit 4 · Noun cases","Nominativ, acuzativ, genitiv, locativ, alativ, ablativ","Nominative, accusative, genitive, locative, allative, ablative","#e2703a","path",
+addUnit("cazuri","Unitatea 4 · Cazurile substantivului","Unit 4 · Noun cases","Module dedicate, câte un caz pe rând: recunoști → alegi → scrii → amestec","Dedicated modules, one case at a time: recognize → choose → write → mixed","#e2703a","path",
   GRAMMAR_NOUN.map(g=>({kind:"grammar",title:g.title,titleEn:g.titleEn,rule:g.rule,ruleEn:g.ruleEn,keys:g.keys,pool:"noun"})));
 addUnit("verbe","Unitatea 5 · Verbe","Unit 5 · Verbs","Toate verbele, grupate după rădăcină","All the verbs, grouped by root","#4da3ff","bolt",
   chunkBalanced(verbs,14).map((w,i)=>vocabLesson("Verbe "+(i+1),"Verbs "+(i+1),w)));
-addUnit("conjugare","Unitatea 6 · Conjugare","Unit 6 · Conjugation","Aspect, persoane, cauzativ și pasiv","Aspect, persons, causative and passive","#b388ff","repeat",
+addUnit("conjugare","Unitatea 6 · Conjugare","Unit 6 · Conjugation","Module dedicate: persoane, aspect, cauzativ, pasiv — fiecare învățat înainte să fie cerut","Dedicated modules: persons, aspect, causative, passive — each taught before it is asked","#b388ff","repeat",
   GRAMMAR_VERB.map(g=>({kind:"grammar",title:g.title,titleEn:g.titleEn,rule:g.rule,ruleEn:g.ruleEn,keys:g.keys,pool:"verb"})));
 /* Unitatea 7: 12 lecții de vocabular (numerale → adjective → adverbe →
    prepoziții/conjuncții/prefixe, după rădăcină) cu cele 2 lecții de gramatică
@@ -2383,6 +2408,88 @@ addUnit("restul","Unitatea 7 · Numerale, adjective, adverbe","Unit 7 · Numeral
    restLessons[11]]);
 addUnit("fraze","Unitatea 8 · Fraze din Dune","Unit 8 · Phrases from Dune","Cele 153 de fraze oficiale din dialogurile filmelor","The 153 official phrases from the film dialogues","#e8b34b","trophy",
   chunk(PHRASES,8).map((p,i)=>({kind:"phrase",title:"Fraze Dune "+(i+1),titleEn:"Dune phrases "+(i+1),phrases:p})));
+
+
+/* ================= FAMILII DE FORME · PROGRESIE =================
+   Regula de bază a traseului: nicio formă complicată nu e cerută înainte
+   să fie învățată în modulul ei dedicat. Fiecare lecție de gramatică e
+   modulul unei singure familii de forme și merge în etape:
+   1 recunoști forma → 2 alegi forma → 3 o scrii singur →
+   4 amestec doar cu familiile deja învățate.
+   Lecțiile de vocabular/scriere cer doar sensul și forma de dicționar;
+   formele intră acolo numai ca amestec, după modulul lor.
+   Testele, checkpoint-urile, repetarea și drill-ul folosesc numai
+   cheile familiilor terminate (taughtKeys), nu nivelul în sine. */
+const BASIC_KEYS=["nom.sg","std.impf.inf","pos.nom"]; /* forma de dicționar */
+const _persons=["1sg","2sg","3sg","1pl","2/3pl","relsg","relpl","inf"];
+const _vkeys=(voice,aspect)=>_persons.map(p=>voice+"."+aspect+"."+p);
+const FORM_FAMILIES=[
+ {id:"noun-nomacc",lesson:"cazuri-0",keys:["nom.sg","acc.sg","nom.pl","acc.pl"]},
+ {id:"noun-gen",lesson:"cazuri-1",keys:["gen.sg","gen.pl"]},
+ {id:"noun-loc",lesson:"cazuri-2",keys:["loc.sg","loc.pl"]},
+ {id:"noun-all",lesson:"cazuri-3",keys:["all.sg","all.pl"]},
+ {id:"noun-abl",lesson:"cazuri-4",keys:["abl.sg","abl.pl"]},
+ {id:"noun-plural",lesson:"cazuri-5",keys:["nom.pl","acc.pl","gen.pl","loc.pl","all.pl","abl.pl"]},
+ {id:"verb-impf-sg",lesson:"conjugare-0",keys:["std.impf.1sg","std.impf.2sg","std.impf.3sg"]},
+ {id:"verb-impf-pl",lesson:"conjugare-1",keys:["std.impf.1pl","std.impf.2/3pl","std.impf.inf"]},
+ {id:"verb-perf-sg",lesson:"conjugare-2",keys:["std.perf.1sg","std.perf.2sg","std.perf.3sg","std.perf.inf"]},
+ {id:"verb-perf-pl",lesson:"conjugare-3",keys:["std.perf.1pl","std.perf.2/3pl"]},
+ {id:"verb-caus",lesson:"conjugare-4",keys:[..._vkeys("caus","impf"),..._vkeys("caus","perf")]},
+ {id:"verb-pass",lesson:"conjugare-5",keys:[..._vkeys("pass","impf"),..._vkeys("pass","perf")]},
+ {id:"verb-imp-rel",lesson:"conjugare-6",keys:["std.imp","caus.imp","pass.imp",
+   ...["std","caus","pass"].flatMap(v=>["impf","perf"].flatMap(a=>[v+"."+a+".relsg",v+"."+a+".relpl"]))]},
+ {id:"verb-voices",lesson:"conjugare-7",keys:VKEYS.slice()},
+ {id:"adj-degrees",lesson:"restul-11",keys:["pos.nom","comp.nom","eq.nom","sup.nom"]},
+ {id:"adj-case",lesson:"restul-12",keys:AKEYS.slice()}
+];
+const familyForLesson=l=>l?FORM_FAMILIES.find(f=>f.lesson===l.id)||null:null;
+const familyForKey=key=>FORM_FAMILIES.find(f=>f.keys.includes(key))||null;
+const familyLesson=f=>LESSONS.find(l=>l.id===f.lesson)||null;
+const familyTitle=f=>{const l=familyLesson(f);return l?lessonTitle(l):f.id;};
+/* Cheile învățate înaintea unei lecții pe traseu (familiile modulelor
+   dinaintea ei) — pentru amestecul din lecțiile de vocabular. */
+function keysBeforeLesson(l){
+  const keys=new Set(BASIC_KEYS);
+  if(!l||l.idx==null)return taughtKeys();
+  FORM_FAMILIES.forEach(f=>{const fl=familyLesson(f);
+    if(fl&&fl.idx<l.idx)f.keys.forEach(k=>keys.add(k));});
+  return keys;
+}
+/* Cheile familiilor terminate efectiv de utilizator — poarta testelor. */
+function taughtKeys(){
+  if(S.unlockAll)return new Set([...VKEYS,...NKEYS,...AKEYS]);
+  const keys=new Set(BASIC_KEYS);
+  FORM_FAMILIES.forEach(f=>{if(S.done[f.lesson])f.keys.forEach(k=>keys.add(k));});
+  return keys;
+}
+function keysUpToUnit(u){
+  const keys=new Set(BASIC_KEYS),ui=UNITS.indexOf(u);
+  FORM_FAMILIES.forEach(f=>{const fl=familyLesson(f);
+    if(fl&&UNITS.indexOf(fl.unit)<=ui)f.keys.forEach(k=>keys.add(k));});
+  return keys;
+}
+const familiesDone=()=>FORM_FAMILIES.filter(f=>S.done[f.lesson]);
+/* Context de generare: checkpoint-ul își impune cheile până la unitatea
+   lui, chiar dacă utilizatorul a deblocat tot din Profil. */
+let ACTIVE_KEYS=null;
+const activeKeys=()=>ACTIVE_KEYS||taughtKeys();
+const nextFamily=()=>FORM_FAMILIES.find(f=>!S.done[f.lesson])||null;
+function familyMastery(f){
+  const m=(S.formMastery||{})[f.id];
+  return m&&m.total?{ok:m.ok,total:m.total,pct:Math.round(m.ok/m.total*100)}:null;
+}
+const STAGE_LABELS={
+ grammar:[[ "Recunoști forma","Recognize the form"],["Alegi forma","Choose the form"],
+          ["O scrii singur","Write it yourself"],["Amestec cu ce știi deja","Mixed with what you already know"]],
+ vocab:[[ "Recunoști sensul","Recognize the meaning"],["Alegi cuvântul","Choose the word"],
+        ["Îl scrii singur","Write it yourself"],["Amestec cu forme învățate","Mixed with learned forms"]]
+};
+function stageLabel(ex){
+  if(!ex||!ex.stage)return "";
+  const set=STAGE_LABELS[ex.stageSet||"grammar"]||STAGE_LABELS.grammar;
+  const lab=set[Math.min(ex.stage,set.length)-1];
+  return t("Etapa ","Stage ")+ex.stage+"/4 · "+t(lab[0],lab[1]);
+}
 
 /* mem = „noi”: definiția spune pronume personal I plural, dar câmpul POS
    din date e gol. Lecțiile sunt deja construite (mem rămâne unde era,
@@ -2963,6 +3070,7 @@ function renderStats(){
   const pct=Math.min(100,Math.round(S.todayXp/S.goal*100));
   $("#stats").innerHTML=ipabtnHTML()+
     '<span class="stat flame" title="'+t("Zile consecutive","Day streak")+'">'+ic("flame")+S.streak+'</span>'+
+    ((S.streakFreeze||0)>0?'<span class="stat" title="'+t("Scut de streak: o zi ratată nu-ți șterge seria","Streak shield: one missed day does not erase your streak")+'">'+ic("shield")+S.streakFreeze+'</span>':"")+
     '<span class="stat xp" title="'+t("Puncte XP total","Total XP points")+'">'+ic("bolt")+S.xp+' XP</span>'+
     '<span class="stat words" title="'+t("Cuvinte învățate","Words learned")+'">'+ic("book")+knownWords()+'/'+ENTRIES.length+'</span>'+
     '<span class="sp"></span>'+
@@ -3095,13 +3203,14 @@ function renderPath(){
   const doneCount=Object.keys(S.done).filter(k=>S.done[k]).length+Object.keys(S.study||{}).filter(k=>S.study[k]).length;
   const pendingStudy=cur?studyBeforeLesson(cur.id).find(x=>!(S.study&&S.study[x.id])&&studyUnlocked(x)):null;
   let h='<section class="hero"><h1>'+t("Învață <em>Chakobsa</em>,<br>limba fremenilor","Learn <em>Chakobsa</em>,<br>the Fremen language")+'</h1>'+
-    '<p>'+t("Lecții de teorie explicate, cu analogii și exemple, înaintea exercițiilor — apoi traducere, conjugări și declinări din tot vocabularul și toate tabelele dicționarului, în scrierea latină, cu IPA simplificat în [ ] la fiecare cuvânt. Atinge un cuvânt Chakobsa ca să-l auzi rostit fluid; apăsare lungă pentru lent, pe silabe.",
-      "Explained theory lessons, with analogies and examples, before the exercises — then translation, conjugation and declension from all the vocabulary and all the dictionary tables, in the Latin spelling, with simplified IPA in [ ] on every word. Tap a Chakobsa word to hear it spoken fluidly; long-press for slow, syllable by syllable.")+'</p>'+
+    '<p>'+t("Începi ușor: sensul cuvintelor, în sesiuni scurte. Fiecare formă complicată are modulul ei dedicat — o recunoști, o alegi, o scrii, abia apoi se amestecă cu ce știi deja. Nicio formă nu e cerută înainte să fie învățată. Atinge un cuvânt ca să-l auzi; apăsare lungă pentru lent.",
+      "You start easy: word meanings, in short sessions. Every complicated form has its dedicated module — you recognize it, choose it, write it, and only then does it mix with what you already know. No form is asked before it is taught. Tap a word to hear it; long-press for slow.")+'</p>'+
     '<div class="row"><span class="chipstat"><b>'+ENTRIES.length+'</b> '+t("cuvinte","words")+'</span>'+
     '<span class="chipstat"><b>'+STUDY.length+'</b> '+t("lecții de teorie","theory lessons")+'</span>'+
     '<span class="chipstat"><b>'+LESSONS.length+'</b> '+t("exerciții","exercise lessons")+'</span>'+
     '<span class="chipstat"><b>'+Object.keys(FORMS).length+'</b> '+t("tabele de forme","form tables")+'</span>'+
     '<span class="chipstat"><b>'+PHRASES.length+'</b> '+t("fraze Dune","Dune phrases")+'</span>'+
+    '<span class="chipstat"><b>'+familiesDone().length+'/'+FORM_FAMILIES.length+'</b> '+t("module de forme terminate","form modules completed")+'</span>'+
     '<span class="chipstat"><b>'+doneCount+'</b> '+t("lecții terminate","lessons finished")+'</span></div>'+
     '</section>';
   if(cur){
@@ -3109,6 +3218,14 @@ function renderPath(){
   }else{
     h+='<div class="card" style="text-align:center"><b style="font-size:19px">'+t("Ai terminat tot traseul!","You finished the whole path!")+'</b><p class="sub" style="margin:6px 0 0">'+t("Folosește Repetarea ca să-ți păstrezi cuvintele vii.","Use Review to keep your words alive.")+'</p></div>';
   }
+  const nf=nextFamily(), dueN=dueWords().length;
+  h+='<div class="card" style="margin-bottom:10px"><p class="sub" style="margin:0">'+
+    (nf?t("Urmează să deblochezi: ","Next unlock ahead: ")+'<b style="color:var(--ink)">'+esc(familyTitle(nf))+'</b> · '+
+      t("modul dedicat de forme (recunoști → alegi → scrii → amestec)","dedicated form module (recognize → choose → write → mixed)")
+      :t("Toate modulele de forme sunt deblocate — acum e despre stăpânire și fraze reale.","All form modules are unlocked — now it is about mastery and real phrases."))+
+    (dueN?' · <span class="pair"><b style="color:var(--ink)">'+dueN+'</b> '+t("cuvinte scadente la repetare azi","words due for review today")+'</span>':"")+
+    ((S.streakFreeze||0)>0?' · <span class="pair">'+t("scut de streak: ","streak shield: ")+'<b style="color:var(--ink)">'+S.streakFreeze+'</b></span>':"")+
+    '</p>'+(dueN?'<div style="height:10px"></div><button class="btn sand wide" id="duebtn">'+t("Repetă cuvintele scadente","Review the due words")+'</button>':"")+'</div>';
   h+='<button class="btn sand wide" id="testbtn" style="margin-bottom:6px">'+t("Testează-te la nivelul tău · întrebări noi de fiecare dată","Test yourself at your level · new questions every time")+'</button>';
   h+='<div class="road"><div class="roadwide" aria-hidden="true"></div>';
   UNITS.forEach(u=>{
@@ -3133,7 +3250,7 @@ function renderPath(){
         '<button class="node'+(done?" done":unlocked?"":" locked")+(isCur?" current":"")+'" data-lesson="'+l.id+'" '+
         'style="background:'+u.color+'" aria-label="'+esc(lessonTitle(l))+(done?t(" (terminată)"," (finished)"):unlocked?"":t(" (blocată)"," (locked)"))+'">'+
         ic(done?"check":unlocked?(l.kind==="phrase"?"trophy":l.kind==="grammar"?"repeat":l.kind==="writing"?"book":"star"):"lock")+'</button>'+
-        '<span class="nodelabel">'+esc(lessonTitle(l))+'</span></div>';
+        '<span class="nodelabel">'+(l.kind==="grammar"?'<span class="theorytag">'+t("Modul de forme","Form module")+'</span>':"")+esc(lessonTitle(l))+'</span></div>';
     });
     const cp=S.checkpoints[u.id], cpReady=unitAllDone(u)||S.unlockAll, cpDone=checkpointPassed(u);
     h+='<div class="nodewrap">'+(cpReady&&!cpDone?'<span class="starttag">Checkpoint</span>':"")+
@@ -3165,6 +3282,7 @@ function renderPath(){
   });
   const cb=$("#continuebtn"); if(cb)cb.onclick=()=>pendingStudy?openStudy(pendingStudy,true):openLessonIntro(cur);
   const tb=$("#testbtn"); if(tb)tb.onclick=()=>{view="tests";render();window.scrollTo(0,0);};
+  const db=$("#duebtn"); if(db)db.onclick=()=>{view="review";render();window.scrollTo(0,0);};
   placeNodesOnPath();
   watchRoad();
   requestAnimationFrame(()=>requestAnimationFrame(settleRoad));
@@ -3622,7 +3740,7 @@ function renderProfile(){
   $("#pinstall").onclick=doInstall;
   const gt=$("#gotests");if(gt)gt.onclick=()=>{view="tests";render();window.scrollTo(0,0);};
   $("#preset").onclick=()=>{
-    if($("#preset").dataset.arm){S={xp:0,streak:0,lastDay:"",todayXp:0,todayDay:todayStr(),done:{},mastery:{},mistakes:[],theme:S.theme,lang:S.lang,ipaBoth:S.ipaBoth,ipaBothDefaultV:S.ipaBothDefaultV,audioOn:S.audioOn,unlockAll:false,installDismissed:false,goal:30,tests:{},checkpoints:{},drill:{},lastSig:{},lastTargets:{},weakLessons:[],study:{}};save();view="path";render();toast(t("Progresul a fost resetat.","Progress has been reset."));}
+    if($("#preset").dataset.arm){S={xp:0,streak:0,lastDay:"",todayXp:0,todayDay:todayStr(),done:{},mastery:{},mistakes:[],theme:S.theme,lang:S.lang,ipaBoth:S.ipaBoth,ipaBothDefaultV:S.ipaBothDefaultV,audioOn:S.audioOn,unlockAll:false,installDismissed:false,goal:30,tests:{},checkpoints:{},drill:{},lastSig:{},lastTargets:{},weakLessons:[],study:{},formMastery:{},streakFreeze:0};save();view="path";render();toast(t("Progresul a fost resetat.","Progress has been reset."));}
     else{$("#preset").dataset.arm="1";$("#preset").textContent=t("Sigur? Apasă din nou","Sure? Press again");}
   };
 }
@@ -3669,6 +3787,22 @@ if("serviceWorker" in navigator && location.protocol.startsWith("http")){
 }
 
 /* ================= LESSON INTRO ================= */
+const stageRowHTML=set=>'<div class="stagerow">'+STAGE_LABELS[set].map((lab,i)=>
+  '<span class="stagechip"><b>'+(i+1)+'</b> '+esc(t(lab[0],lab[1]))+'</span>').join("")+'</div>';
+function guidedExamplesHTML(l){
+  const rows=[];
+  for(const e of grammarPoolEntries(l)){
+    if(rows.length>=3)break;
+    const key=l.keys[rows.length%l.keys.length];
+    const val=formVal(e,key);
+    if(!val||norm(val)===norm(e.form))continue;
+    rows.push('<div class="guidedrow"><span class="pair"><span class="say" tabindex="0" role="button" data-say="'+esc(e.form)+'" data-say-ipa="'+esc(e.ipa||"")+'"><span class="w">'+esc(e.form)+'</span>'+ipaHTML(e)+'</span> „'+esc(glossShort(e))+'”</span>'+
+      '<span class="arrow">→</span>'+
+      '<span class="pair"><span class="say" tabindex="0" role="button" data-say="'+esc(val)+'"><span class="w">'+esc(val)+'</span>'+formIpaHTML(val,e)+'</span> „'+esc(formConcreteMeaning(e,key))+'”</span>'+
+      '<span class="d pair">'+esc(keyLabel(key))+'</span></div>');
+  }
+  return rows.length?'<p class="sub" style="margin-top:14px">'+t("Exemple ghidate — cuvântul normal, apoi forma din acest modul:","Guided examples — the normal word, then the form from this module:")+'</p>'+rows.join(""):"";
+}
 function openLessonIntro(l){
   let body="";
   const pending=studyBeforeLesson(l.id).filter(x=>!(S.study&&S.study[x.id])&&studyUnlocked(x));
@@ -3678,16 +3812,25 @@ function openLessonIntro(l){
       '<button class="btn sand wide" data-openstudy="'+st.id+'">'+t("Citește lecția explicată","Read the explained lesson")+'</button></div>').join("");
   }
   if(l.kind==="vocab"){
-    body='<p class="sub">'+t("Cuvinte noi în această lecție:","New words in this lesson:")+'</p>'+l.words.map(teachRow).join("");
+    const nf=nextFamily();
+    body+='<p class="sub">'+t("Cuvinte noi în această lecție:","New words in this lesson:")+'</p>'+l.words.map(teachRow).join("")+
+      stageRowHTML("vocab")+
+      '<p class="sub">'+t("Aici înveți sensul și forma de dicționar. Formele complicate vin numai în modulele lor dedicate"+(nf?" — următorul modul de forme: "+familyTitle(nf)+".":"."),
+        "Here you learn the meaning and the dictionary form. Complicated forms come only in their dedicated modules"+(nf?" — the next form module: "+familyTitle(nf)+".":"."))+'</p>';
   }else if(l.kind==="writing"){
     const words=l.words?l.words.map(f=>BYFORM[f]).filter(Boolean):ENTRIES.filter(e=>l.pat.test(e.form)).slice(0,6);
-    body='<div class="rulecard"><p style="color:var(--ink)">'+lessonRule(l)+'</p></div><p class="sub">'+t("Exemple:","Examples:")+'</p>'+words.map(teachRow).join("");
+    body+='<div class="rulecard"><p style="color:var(--ink)">'+lessonRule(l)+'</p></div><p class="sub">'+t("Exemple:","Examples:")+'</p>'+words.map(teachRow).join("")+
+      stageRowHTML("vocab")+
+      '<p class="sub">'+t("Numai sens și scriere aici — nicio formă flexionată înainte de modulul ei.","Only meaning and spelling here — no inflected form before its module.")+'</p>';
   }else if(l.kind==="grammar"){
-    body='<div class="rulecard"><p style="color:var(--ink)">'+lessonRule(l)+'</p></div>'+
-      '<p class="sub">'+t("Exercițiile folosesc formele reale din tabelele de conjugare/declinare generate cu modulele wiki.",
-        "The exercises use the real forms from the conjugation/declension tables generated with the wiki modules.")+'</p>';
+    const fam=familyForLesson(l),mast=fam?familyMastery(fam):null;
+    body+='<div class="rulecard"><p style="color:var(--ink)">'+lessonRule(l)+'</p></div>'+
+      '<p class="sub">'+t("Modul dedicat unei singure familii de forme. Întâi o recunoști, apoi o alegi, apoi o scrii singur, la final se amestecă doar cu familiile deja învățate.",
+        "A module dedicated to a single form family. First you recognize it, then you choose it, then you write it yourself, and finally it mixes only with families already learned.")+'</p>'+
+      guidedExamplesHTML(l)+stageRowHTML("grammar")+
+      (mast?'<p class="sub">'+t("Stăpânirea familiei până acum: ","Family mastery so far: ")+'<b style="color:var(--ink)">'+mast.pct+'%</b> ('+mast.ok+'/'+mast.total+')</p>':"");
   }else if(l.kind==="phrase"){
-    body=l.phrases.map(p=>'<div class="teachrow"><div><span class="say" tabindex="0" role="button" data-say="'+esc(p.ck)+'" aria-label="'+t("Ascultă fraza: ","Listen to the phrase: ")+esc(p.ck)+'"><span class="w serif">'+esc(p.ck)+'</span></span>'+(p.lit?'<div class="pos">'+pairStartHTML(t("literal (EN): ","literal: "),p.lit)+'</div>':"")+'</div><div class="d">'+pairStartHTML(t("EN: ",""),p.en)+'</div></div>').join("");
+    body+=l.phrases.map(p=>'<div class="teachrow"><div><span class="say" tabindex="0" role="button" data-say="'+esc(p.ck)+'" aria-label="'+t("Ascultă fraza: ","Listen to the phrase: ")+esc(p.ck)+'"><span class="w serif">'+esc(p.ck)+'</span></span>'+(p.lit?'<div class="pos">'+pairStartHTML(t("literal (EN): ","literal: "),p.lit)+'</div>':"")+'</div><div class="d">'+pairStartHTML(t("EN: ",""),p.en)+'</div></div>').join("");
   }
   sheetReopen=()=>openLessonIntro(l);
   $("#sheetbox").innerHTML=sheetbarHTML()+'<div class="pos" style="color:'+l.unit.color+'">'+esc(unitTitle(l.unit))+'</div>'+
@@ -3840,50 +3983,57 @@ function validExercise(ex){
 function buildExercises(l){
   const r=freshRandom; /* proaspăt la fiecare pornire, inclusiv la reluare */
   const ex=[];
+  const tag=(x,stage,set)=>{if(x){x.stage=stage;x.stageSet=set||"vocab";}return x;};
   if(l.kind==="vocab"){
+    /* Rampă blândă: 1 recunoști sensul (potriviri + Chakobsa→sens),
+       2 alegi cuvântul (sens→Chakobsa), 3 îl scrii (forma de dicționar),
+       4 amestec — dar numai cu forme din modulele deja parcurse pe
+       traseu. Nicio formă complicată înainte de modulul ei dedicat. */
     const w=l.words;
-    /* Acoperire completă: cele două potriviri împart între ele toate
-       cuvintele obișnuite ale lecției; ce nu poate intra la potrivire
-       (nume proprii, glosă identică cu forma, glose duplicate) primește
-       exercițiul lui propriu. Niciun cuvânt din introducere nu rămâne
-       neexersat în lecția lui. */
+    const unitIdx=l.unit?UNITS.indexOf(l.unit):2;
+    const early=unitIdx<=1;
     const matchable=shuffle(w.filter(e=>!isProper(e)),r);
     const half=Math.ceil(matchable.length/2);
     const match1=matchExercise(matchable.slice(0,half),r,false);
     const match2=matchExercise(matchable.slice(half),r,true);
-    if(match1)ex.push(match1);
+    if(match1)ex.push(tag(match1,1));
+    if(match2)ex.push(tag(match2,1));
     const covered=new Set();
     [match1,match2].forEach(m=>{if(m)m.pairs.forEach(e=>covered.add(e.form));});
     const uncovered=w.filter(e=>!covered.has(e.form));
     uncovered.forEach(e=>{
-      if(!isProper(e)&&norm(glossShort(e))===norm(e.form))ex.push(typeVocabExercise(e,true));
-      else ex.push(mcExercise(e,r,"ck2ro"));
+      if(!isProper(e)&&norm(glossShort(e))===norm(e.form))ex.push(tag(typeVocabExercise(e,true),3));
+      else ex.push(tag(mcExercise(e,r,"ck2ro"),1));
     });
     shuffle(w.filter(e=>covered.has(e.form)),r)
       .slice(0,Math.max(0,4-uncovered.length))
-      .forEach(e=>ex.push(mcExercise(e,r,"ck2ro")));
-    shuffle(w,r).slice(0,3).forEach(e=>ex.push(mcExercise(e,r,"ro2ck")));
+      .forEach(e=>ex.push(tag(mcExercise(e,r,"ck2ro"),1)));
+    shuffle(w,r).slice(0,early?2:3).forEach(e=>ex.push(tag(mcExercise(e,r,"ro2ck"),2)));
     const typable=w.filter(e=>/^[a-z' -]+$/i.test(e.form)&&e.form.length>=2&&e.form.length<=16);
-    pick(typable,Math.min(2,typable.length),r).forEach(e=>ex.push(typeVocabExercise(e,true)));
-    const withForms=w.filter(hasFormExercise);
-    pick(withForms,Math.min(3,withForms.length),r).forEach(e=>ex.push(formExercise(e,r)));
-    if(withForms.length)ex.push(reverseFormExercise(pick(withForms,1,r)[0],r));
-    const vtier=levelTier(UNITS.indexOf(l.unit));
-    if(withForms.length){const tc=typedFormCompletionExercise(pick(withForms,1,r)[0],null,r);if(tc)ex.push(tc);}
-    if(vtier>=2){
-      const spool=w.concat([BYFORM.ne,BYFORM.she,BYFORM.ho,BYFORM.kaah].filter(Boolean));
-      let sub=null;for(let i=0;i<8&&!sub;i++)sub=substitutionExercise(spool,vtier,r,null);
-      if(sub)ex.push(sub);
+    pick(typable,Math.min(early?1:2,typable.length),r)
+      .forEach(e=>ex.push(tag(typeVocabExercise(e,true),3)));
+    /* Amestecul de forme: doar familii cu modulul înaintea acestei
+       lecții pe traseu (la Repetare: familiile terminate efectiv). */
+    const allowed=keysBeforeLesson(l);
+    const nonBasic=new Set([...allowed].filter(k=>!BASIC_KEYS.includes(k)));
+    if(nonBasic.size){
+      const withForms=w.filter(e=>hasFormExercise(e,allowed)&&
+        allKeysFor(e).some(k=>nonBasic.has(k)&&formVal(e,k)&&norm(formVal(e,k))!==norm(e.form)));
+      const mixed=pick(withForms,Math.min(2,withForms.length),r);
+      if(mixed[0])ex.push(tag(recognitionFormExercise(mixed[0],r,null,allowed),4));
+      if(mixed[1])ex.push(tag(formExercise(mixed[1],r,null,[...allowed],allowed),4));
+      else if(mixed[0])ex.push(tag(formExercise(mixed[0],r,null,[...allowed],allowed),4));
     }
-    if(match2)ex.push(match2);
   }
   else if(l.kind==="writing"){
+    /* Scrierea se învață pe sens și pe forma de dicționar; formele
+       flexionate au modulele lor dedicate mai târziu pe traseu. */
     const words=l.words?l.words.map(f=>BYFORM[f]).filter(Boolean)
       :ENTRIES.filter(e=>l.pat.test(e.form)&&e.form.length>=3);
     const shown=pick(words,Math.min(8,words.length),r);
-    ex.push(matchExercise(pick(shown,Math.min(4,shown.length),r),r,false));
-    pick(shown,4,r).forEach(e=>ex.push(mcExercise(e,r,"ck2ro")));
-    pick(shown,3,r).forEach(e=>ex.push(mcExercise(e,r,"ro2ck")));
+    ex.push(tag(matchExercise(pick(shown,Math.min(4,shown.length),r),r,false),1));
+    pick(shown,4,r).forEach(e=>ex.push(tag(mcExercise(e,r,"ck2ro"),1)));
+    pick(shown,2,r).forEach(e=>ex.push(tag(mcExercise(e,r,"ro2ck"),2)));
     if(l.words){
       pick(shown,2,r).forEach(e=>{
         const roots=[...new Set(ENTRIES.map(x=>x.root).filter(x=>x&&x!==e.root))];
@@ -3893,7 +4043,7 @@ function buildExercises(l){
           o.sub=esc(glossShort(e));
           o.explain=e.form+ipaTxt(e)+t(" vine din rădăcina\u00a0"," comes from the root\u00a0")+e.root+(e.etym?"\u00a0("+e.etym.replace(/ /g,"\u00a0")+")":"")+" = "+glossShort(e);
         };
-        rex.relang(rex);ex.push(rex);
+        rex.relang(rex);ex.push(tag(rex,2));
       });
     }else{
       const others=ENTRIES.filter(e=>!l.pat.test(e.form));
@@ -3904,84 +4054,91 @@ function buildExercises(l){
           o.sub=esc(lessonTitle(l));
           o.explain=e.form+ipaTxt(e)+" = "+glossShort(e);
         };
-        gex.relang(gex);ex.push(gex);
+        gex.relang(gex);ex.push(tag(gex,2));
       });
     }
-    const withForms=shown.filter(hasFormExercise);
-    pick(withForms,Math.min(2,withForms.length),r).forEach(e=>ex.push(formExercise(e,r)));
-    if(withForms.length)ex.push(reverseFormExercise(pick(withForms,1,r)[0],r));
-    /* tastare și în Unitatea 1: cuvintele-exemplu din introducere, scrise tastat */
     const introWords=l.words?words:ENTRIES.filter(e=>l.pat.test(e.form)).slice(0,6);
     const typableW=introWords.filter(e=>/^[a-z' -]+$/i.test(e.form)&&e.form.length>=2&&e.form.length<=16);
-    pick(typableW,Math.min(2,typableW.length),r).forEach(e=>ex.push(typeVocabExercise(e,true)));
+    pick(typableW,Math.min(l.idx<=1?1:2,typableW.length),r)
+      .forEach(e=>ex.push(tag(typeVocabExercise(e,true),3)));
   }
   else if(l.kind==="grammar"){
+    /* Modul dedicat unei singure familii de forme, în etape:
+       1 recunoști forma (formă → sens), 2 alegi forma (cuvânt normal
+       → formă, variante din familie + ce știi deja), 3 o scrii singur,
+       4 amestec cu familiile anterioare. Nimic din familiile viitoare,
+       nici ca răspuns, nici ca variantă greșită. */
+    const fam=familyForLesson(l);
+    const allowed=new Set([...keysBeforeLesson(l),...(fam?fam.keys:[]),...l.keys]);
     const pool=ENTRIES.filter(e=>{
       const f=FORMS[e.form];if(!f||UNV_TABLES[e.form]||isProper(e))return false;
       return (l.pool==="verb"&&f[0]==="v")||(l.pool==="noun"&&f[0]==="n")||(l.pool==="adj"&&f[0]==="a");
     });
     const offset=hash(l.id)%pool.length;
     const rotated=pool.slice(offset).concat(pool.slice(0,offset));
-    const chosen=rotated.slice(0,14);
-    chosen.slice(0,7).forEach((e,i)=>{
-      const key=l.keys[i%l.keys.length];
-      ex.push(formExercise(e,r,key,l.keys));
-    });
-    chosen.slice(7,10).forEach((e,i)=>{
-      /* cheia cerută poate lipsi din paradigmă (ex. pluralul lui chaim):
-         se trece la altă cheie din lecție, niciodată la „-” */
-      const key=[l.keys[(i+1)%l.keys.length],...l.keys].find(k=>{
+    const chosen=rotated.slice(0,16);
+    const gtag=(x,stage)=>{if(x){tag(x,stage,"grammar");if(fam)x.family=fam.id;}return x;};
+    const collect=(n,maker)=>{
+      const out=[];let i=0;
+      while(out.length<n&&i<chosen.length*2){
+        const e=chosen[i%chosen.length],key=l.keys[i%l.keys.length];i++;
+        const x=maker(e,key,i);
+        if(x&&!out.some(y=>y.qkey&&x.qkey&&y.qkey===x.qkey))out.push(x);
+      }
+      return out;
+    };
+    /* Etapa 1 · recunoaștere */
+    collect(3,(e,key)=>recognitionFormExercise(e,r,key,allowed)||reverseFormExercise(e,r,allowed,key))
+      .forEach(x=>ex.push(gtag(x,1)));
+    /* Etapa 2 · alegerea formei */
+    collect(4,(e,key)=>formExercise(e,r,key,l.keys,allowed))
+      .forEach(x=>ex.push(gtag(x,2)));
+    /* Etapa 3 · producere tastată */
+    collect(2,(e,key0)=>{
+      const key=[key0,...l.keys].find(k=>{
         const v=formVal(e,k);return v&&norm(v)!==norm(e.form);});
-      if(!key)return;
+      if(!key)return null;
       const val=formVal(e,key);
-      const tex={type:"type",answer:val,entry:e};
+      const tex={type:"type",skill:"form",answer:val,entry:e,formKey:key,
+        qkey:"typeform|"+e.form+"|"+key};
       tex.relang=o=>{
         o.title=t("Scrie forma cerută: ","Write the requested form: ")+keyLabel(key)+t(" de la „"," of “")+e.form+t("”","”")+ipaTxt(e)+" ("+glossForFormEx(e,val)+")";
         o.sub=t("Scrie exact forma Chakobsa","Write the exact Chakobsa form");
         o.explain=withFormContext(keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" = "+val,e,key,val);
       };
-      tex.relang(tex);ex.push(tex);
-    });
-    chosen.slice(10,13).forEach((e,i)=>{
-      const key=[l.keys[i%l.keys.length],...l.keys].find(k=>{
-        const v=formVal(e,k);return v&&norm(v)!==norm(e.form)&&distinctFormValues(e,v).length>=3;});
-      if(!key)return;
-      const val=formVal(e,key);
-      const opts=shuffle([val,...pick(distinctFormValues(e,val),3,r)],r);
-      const mex={type:"mc",word:e.form,options:opts,answer:val,entry:e};
-      mex.relang=o=>{
-        o.title=t("Care e forma de ","What is the ")+keyLabel(key)+t("?"," form?");
-        o.sub=esc(glossForFormEx(e,val));
-        o.explain=withFormContext(keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" = "+val,e,key,val);
-      };
-      mex.relang(mex);ex.push(mex);
-    });
+      tex.relang(tex);return tex;
+    }).forEach(x=>ex.push(gtag(x,3)));
+    /* Etapa 4 · amestec cu ce știi deja */
     const gtier=levelTier(UNITS.indexOf(l.unit));
+    const fc=formContextExercise(chosen,gtier,r,null,allowed);
+    if(fc)ex.push(gtag(fc,4));
+    let mixed=null;
     if(l.pool==="verb"){
       const gpool=chosen.concat(ENTRIES.filter(e=>simpleVerb(e)).slice(0,40));
-      const hasCaus=l.keys.some(k=>k.indexOf("caus.impf")===0||k.indexOf("caus.perf")===0);
-      const hasPass=l.keys.some(k=>k.indexOf("pass.impf")===0||k.indexOf("pass.perf")===0);
+      const hasCaus=l.keys.some(k=>k.indexOf("caus.")===0);
+      const hasPass=l.keys.some(k=>k.indexOf("pass.")===0);
       const allowVoice=hasCaus||hasPass;
       const targetVoice=hasCaus&&!hasPass?"caus":hasPass&&!hasCaus?"pass":null;
       const allowAspect=l.keys.some(k=>k.indexOf(".perf.")>=0);
-      let tr=null;
       if(allowVoice||allowAspect)
-        for(let i=0;i<8&&!tr;i++)tr=transformationExercise(gpool,Math.max(gtier,allowVoice?4:3),r,null,
-          allowVoice?"voice":"aspect",{allowVoice,allowAspect,targetVoice});
-      if(tr)ex.push(tr);
-      else{let sub=null;for(let i=0;i<8&&!sub;i++)sub=substitutionExercise(gpool,Math.max(gtier,2),r,null,"person");
-        if(sub)ex.push(sub);}
-      let cm=null;
-      for(let i=0;i<8&&!cm;i++)cm=correctMistakeExercise(gpool,Math.max(gtier,3),r,null,"verb");
-      cm=cm||correctFormMistakeExercise(chosen[1],l.keys[1%l.keys.length],r);
-      if(cm)ex.push(cm);
-    }else{
-      const tc=typedFormCompletionExercise(chosen[0],l.keys[0],r);if(tc)ex.push(tc);
-      const cm=correctFormMistakeExercise(chosen[1],l.keys[1%l.keys.length],r);if(cm)ex.push(cm);
+        for(let i=0;i<8&&!mixed;i++)mixed=transformationExercise(gpool,Math.max(gtier,allowVoice?4:3),r,null,
+          allowVoice?"voice":"aspect",{allowVoice,allowAspect,targetVoice,allowedKeys:allowed});
+      if(!mixed)for(let i=0;i<8&&!mixed;i++)
+        mixed=substitutionExercise(gpool,Math.max(gtier,2),r,null,"person",allowed);
     }
+    if(!mixed)mixed=correctFormMistakeExercise(chosen[9%chosen.length],l.keys[1%l.keys.length],r,allowed);
+    if(mixed)ex.push(gtag(mixed,4));
+    const tc=typedFormCompletionExercise(chosen[8%chosen.length],l.keys[0],r,allowed);
+    if(tc)ex.push(gtag(tc,4));
+    if(ex.length<6)collect(4,(e,key)=>formExercise(e,r,key,l.keys,allowed))
+      .forEach(x=>ex.push(gtag(x,4)));
   }
   else if(l.kind==="phrase"){
-    const p=l.phrases.filter(ph=>!trivialPhrase(ph));
+    let p=l.phrases.filter(ph=>!trivialPhrase(ph));
+    if(p.length<4){ /* ultima lecție are o singură frază, trivială: consolidare cu fraze anterioare */
+      const seen=new Set(p.map(x=>x.ck));
+      p=p.concat(CLEAN_PHRASES.filter(x=>!seen.has(x.ck)).slice(-8));
+    }
     shuffle(p,r).slice(0,4).forEach(ph=>{
       const seenEn=new Set([norm(ph.en)]),distrEn=[];
       for(const x of shuffle(PHRASES,r)){
@@ -4048,19 +4205,25 @@ function glossForFormEx(e,val){
   const g=glossShort(e);
   return norm(g).split(" ").includes(norm(val))?posName(e.pos):g;
 }
-function distinctFormValues(e,exclude){
+/* Distractorii vin numai din cheile permise (familia învățată acum +
+   familiile deja învățate): niciodată o formă neînvățată ca opțiune. */
+function distinctFormValues(e,exclude,allowedKeys){
   const seen=new Set(exclude?[norm(exclude)]:[]),out=[];
-  allKeysFor(e).forEach(k=>{const v=formVal(e,k);
+  allKeysFor(e).forEach(k=>{
+    if(allowedKeys&&!allowedKeys.has(k))return;
+    const v=formVal(e,k);
     if(v&&!seen.has(norm(v))){seen.add(norm(v));out.push(v);}});
   return out;
 }
 /* Un cuvânt poate da exercițiu de forme doar dacă are paradigmă reală,
-   nu e nume propriu și există o formă cu cel puțin 3 alte forme distincte
-   ca distractori — altfel exercițiul se sare, nu se umple cu „-”. */
-function hasFormExercise(e){
+   nu e nume propriu și există o formă permisă cu cel puțin 3 alte forme
+   distincte permise ca distractori — altfel exercițiul se sare. */
+function hasFormExercise(e,allowedKeys){
   return !!FORMS[e.form]&&!UNV_TABLES[e.form]&&!isProper(e)&&
-    allKeysFor(e).some(k=>{const v=formVal(e,k);
-      return v&&norm(v)!==norm(e.form)&&distinctFormValues(e,v).length>=3;});
+    allKeysFor(e).some(k=>{
+      if(allowedKeys&&!allowedKeys.has(k))return false;
+      const v=formVal(e,k);
+      return v&&norm(v)!==norm(e.form)&&distinctFormValues(e,v,allowedKeys).length>=3;});
 }
 function keyLabel(key){
   const parts=key.split(".");
@@ -4080,19 +4243,25 @@ function keyLabel(key){
   }
   return key;
 }
-function formExercise(e,r,forceKey,altKeys){
+/* Alegerea formei (etapa 2): cuvântul normal → forma cerută, cu
+   distractori numai din cheile permise. Fără forceKey, cheia se alege
+   doar dintre cheile permise — niciodată o familie neînvățată. */
+function formExercise(e,r,forceKey,altKeys,allowedKeys){
   if(!e||isProper(e)||!FORMS[e.form]||UNV_TABLES[e.form])return null;
+  const allowed=allowedKeys||new Set([...(altKeys||[]),...(forceKey?[forceKey]:[])]);
   const candidates=forceKey
     ?[forceKey,...(altKeys||[]).filter(k=>k!==forceKey)]
-    :shuffle(allKeysFor(e).filter(k=>{const v=formVal(e,k);return v&&norm(v)!==norm(e.form);}),r);
+    :shuffle(allKeysFor(e).filter(k=>allowed.has(k)&&formVal(e,k)&&norm(formVal(e,k))!==norm(e.form)),r);
   for(const key of candidates){
     const val=formVal(e,key);
     if(!val)continue; /* forma cerută nu există în paradigmă (ex. pluralul lui chaim) */
-    if(norm(val)===norm(e.form))continue; /* răspunsul ar fi chiar cuvântul arătat (nominativ sg./infinitiv) */
-    const others=distinctFormValues(e,val);
+    if(norm(val)===norm(e.form))continue; /* răspunsul ar fi chiar cuvântul arătat */
+    const others=distinctFormValues(e,val,allowed);
     if(others.length<3)continue; /* fără 4 opțiuni reale distincte, exercițiul se sare */
     const opts=shuffle([val,...pick(others,3,r)],r);
-    const ex={type:"mc",word:e.form,options:opts,answer:val,entry:e};
+    const fam=familyForKey(key);
+    const ex={type:"mc",skill:"form",word:e.form,options:opts,answer:val,entry:e,
+      formKey:key,family:fam?fam.id:null,qkey:"form|"+e.form+"|"+key};
     ex.relang=o=>{
       o.title=t("Care e forma de ","What is the ")+keyLabel(key)+t("?"," form?");
       o.sub=esc(glossForFormEx(e,val));
@@ -4102,16 +4271,57 @@ function formExercise(e,r,forceKey,altKeys){
   }
   return null;
 }
-
-function reverseFormExercise(e,r){
+/* Recunoașterea formei (etapa 1): forma arătată → sensul ei concret.
+   Opțiunile sunt sensurile altor chei permise ale aceluiași cuvânt. */
+function recognitionFormExercise(e,r,forceKey,allowedKeys){
   if(!e||isProper(e)||!FORMS[e.form]||UNV_TABLES[e.form])return null;
-  const keys=allKeysFor(e).filter(k=>{const v=formVal(e,k);return v&&norm(v)!==norm(e.form);});
+  const allowed=allowedKeys||activeKeys();
+  const candidates=forceKey?[forceKey,...[...allowed].filter(k=>k!==forceKey)]
+    :shuffle(allKeysFor(e).filter(k=>allowed.has(k)),r);
+  for(const key of candidates){
+    if(!allowed.has(key))continue;
+    const val=formVal(e,key);
+    if(!val||norm(val)===norm(e.form))continue;
+    const meaning=formConcreteMeaning(e,key);
+    if(!meaning)continue;
+    const optKeys=[key],seenVal=new Set([norm(val)]),seenMean=new Set([norm(meaning)]);
+    for(const k of shuffle(allKeysFor(e).filter(k=>allowed.has(k)&&k!==key),r)){
+      const v=formVal(e,k),m=formConcreteMeaning(e,k);
+      if(!v||!m||seenVal.has(norm(v))||seenMean.has(norm(m)))continue;
+      seenVal.add(norm(v));seenMean.add(norm(m));optKeys.push(k);
+      if(optKeys.length>=4)break;
+    }
+    if(optKeys.length<4)continue;
+    const shuffled=shuffle(optKeys,r);
+    const fam=familyForKey(key);
+    const ex={type:"mc",skill:"form",word:val,entry:e,optKeys:shuffled,
+      formKey:key,family:fam?fam.id:null,qkey:"recog|"+e.form+"|"+key};
+    ex.relang=o=>{
+      o.title=t("Ce înseamnă forma aceasta?","What does this form mean?");
+      o.sub='<span class="pair">'+esc(e.form)+ipaHTML(e)+'</span> · '+esc(glossShort(e));
+      o.options=shuffled.map(k=>formConcreteMeaning(e,k));
+      o.answer=formConcreteMeaning(e,key);
+      o.explain=withFormContext(val+" = "+keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" („"+glossShort(e)+"”)",e,key,val);
+    };
+    ex.relang(ex);
+    if(new Set(ex.options.map(norm)).size!==4)continue;
+    return ex;
+  }
+  return null;
+}
+function reverseFormExercise(e,r,allowedKeys,forceKey){
+  if(!e||isProper(e)||!FORMS[e.form]||UNV_TABLES[e.form])return null;
+  const allowed=allowedKeys||activeKeys();
+  const keys=allKeysFor(e).filter(k=>allowed.has(k)&&formVal(e,k)&&norm(formVal(e,k))!==norm(e.form));
   if(!keys.length)return null;
-  const key=pick(keys,1,r)[0];const val=formVal(e,key);
+  const key=forceKey&&keys.includes(forceKey)?forceKey:pick(keys,1,r)[0];
+  const val=formVal(e,key);
   const pool=ENTRIES.filter(x=>x.form!==e.form&&x.pos===e.pos&&!isProper(x));
   if(pool.length<3)return null;
   const opts=shuffle([e.form,...pick(pool,3,r).map(x=>x.form)],r);
-  const ex={type:"mc",word:val,options:opts,answer:e.form,entry:e,optionsCk:true};
+  const fam=familyForKey(key);
+  const ex={type:"mc",skill:"form",word:val,options:opts,answer:e.form,entry:e,optionsCk:true,
+    formKey:key,family:fam?fam.id:null,qkey:"revform|"+e.form+"|"+key};
   ex.relang=o=>{
     o.title=t("Forma aceasta vine de la ce intrare din dicționar?","Which dictionary entry does this form come from?");
     o.sub=pairStartHTML(t("Indiciu: e forma de ","Hint: it is the "),keyLabel(key)+t(""," form"));
@@ -4175,16 +4385,16 @@ function levelTier(unitIdx){
   return ui<=1?1:ui<=3?2:ui<=5?3:ui===6?4:5;
 }
 const TIER_DESC={
- 1:["propoziții de 2 cuvinte, fraze reale de cel mult 3 cuvinte, forme de bază (infinitiv, nominativ/plural), completare tastată a cuvântului lipsă",
-    "2-word sentences, real phrases of at most 3 words, basic forms (infinitive, nominative/plural), typed completion of the missing word"],
- 2:["propoziții de 2–3 cuvinte, cazuri ale substantivului, fraze reale scurte, substituție de persoană/cuvânt rescrisă tastat, corectarea cazului greșit",
-    "2–3-word sentences, noun cases, short real phrases, person/word substitution rewritten typed, correcting a wrong case"],
- 3:["propoziții de 3–4 cuvinte cu verb conjugat după persoană și aspect, fraze reale medii, substituție de aspect/obiect, corectarea formei greșite, transformare imperfectiv ↔ perfectiv",
-    "3–4-word sentences with the verb conjugated by person and aspect, medium real phrases, aspect/object substitution, correcting a wrong form, imperfective ↔ perfective transformation"],
- 4:["cauzativ și pasiv, gradele adjectivului, propoziții de 4–5 cuvinte, fraze reale mai lungi, transformare de voce (standard → cauzativ/pasiv) și corectarea ei",
-    "causative and passive, adjective degrees, 4–5-word sentences, longer real phrases, voice transformation (standard → causative/passive) and correcting it"],
- 5:["tot materialul: fraze întregi din filme, toate vocile și aspectele, traducere liberă completă",
-    "all the material: whole phrases from the films, all voices and aspects, full free translation"]};
+ 1:["cuvinte și expresii întregi, recunoașterea sensului, fraze reale de cel mult 3 cuvinte — nicio formă flexionată înainte de modulul ei",
+    "whole words and expressions, meaning recognition, real phrases of at most 3 words — no inflected form before its module"],
+ 2:["propoziții simple fără copulă și cazurile substantivului deja învățate, fraze reale scurte",
+    "simple sentences without a copula and the noun cases already learned, short real phrases"],
+ 3:["persoanele și aspectul deja învățate în modulele de conjugare, propoziții de 3–4 cuvinte, fraze reale medii",
+    "the persons and aspect already learned in the conjugation modules, 3–4-word sentences, medium real phrases"],
+ 4:["cauzativul, pasivul și gradele adjectivului — numai după modulele lor dedicate — propoziții de 4–5 cuvinte",
+    "causative, passive and adjective degrees — only after their dedicated modules — 4–5-word sentences"],
+ 5:["tot materialul învățat: fraze întregi din filme, toate vocile și aspectele parcurse, traducere liberă completă",
+    "all the learned material: whole phrases from the films, every voice and aspect covered, full free translation"]};
 const tierDesc=tier=>t(TIER_DESC[tier][0],TIER_DESC[tier][1]);
 /* Bazinul învățat: cuvintele din lecțiile terminate + cele exersate (mastery).
    Dacă e prea mic, intră și lecția curentă, ca testul să fie posibil de la început. */
@@ -4213,14 +4423,9 @@ function poolUpToUnit(u){
     .forEach(l=>lessonEntries(l).forEach(e=>map[e.form]=e));
   return Object.values(map);
 }
-function learnedKeys(tier){
-  const keys=new Set();
-  doneLessons().filter(l=>l.kind==="grammar").forEach(l=>l.keys.forEach(k=>keys.add(k)));
-  if(tier<=2){["nom.sg","nom.pl","acc.sg","acc.pl","std.impf.inf","std.perf.inf"].forEach(k=>keys.add(k));}
-  if(tier===3){["std.impf.1sg","std.impf.2sg","std.impf.3sg","std.perf.1sg","std.perf.3sg","gen.sg","loc.sg","all.sg","abl.sg"].forEach(k=>keys.add(k));}
-  if(tier>=4){["caus.impf.inf","caus.perf.inf","pass.impf.inf","pass.perf.inf","caus.impf.3sg","pass.impf.3sg","pos.nom","comp.nom","sup.nom"].forEach(k=>keys.add(k));}
-  return keys;
-}
+/* Numai familiile terminate: nivelul (tier) dă lungimea/complexitatea
+   propozițiilor, niciodată forme neînvățate. */
+function learnedKeys(tier){return taughtKeys();}
 function pickFresh(arr,n,r,avoid){
   const sh=shuffle(arr,r);
   if(!avoid||!avoid.size)return sh.slice(0,n);
@@ -4342,8 +4547,9 @@ function makeSentence(pool,tier,r,avoid,pattern){
   if(exprs.length>=4)patterns.push("expr");
   if(prons.length&&adjs.length)patterns.push("copAdj","copAdj");
   if(prons.length&&personNouns.length)patterns.push("copNoun");
-  if(verbs.length)patterns.push("verb");
-  if(tier>=3&&verbs.some(e=>TRANSITIVE.has(e.form))&&nounsS.length)patterns.push("verbObj");
+  const taught=activeKeys();
+  if(verbs.length&&taught.has("std.impf.1sg"))patterns.push("verb");
+  if(taught.has("std.impf.1sg")&&taught.has("acc.sg")&&verbs.some(e=>TRANSITIVE.has(e.form))&&nounsS.length)patterns.push("verbObj");
   if(tier>=2&&prons.length&&adjs.length&&usable.some(e=>e.form==="so"))patterns.push("negAdj");
   if(!patterns.length)return null;
   const pat=pattern&&patterns.includes(pattern)?pattern:pick(patterns,1,r)[0];
@@ -4371,10 +4577,12 @@ function makeSentence(pool,tier,r,avoid,pattern){
   }
   const verb=choose(pat==="verbObj"?verbs.filter(e=>TRANSITIVE.has(e.form)):verbs);
   const base=simpleVerb(verb);
-  const persons=tier<=2?["1sg","2sg","3sg"]:["1sg","2sg","3sg","1pl","2/3pl"];
+  const persons=["1sg","2sg","3sg","1pl","2/3pl"].filter(pn=>taught.has("std.impf."+pn));
+  if(!persons.length)return makeSentence(pool,tier,r,avoid,"copAdj");
   const person=pick(persons,1,r)[0];
-  const voice=tier>=4?pick(["std","std","caus","pass"],1,r)[0]:"std";
-  const aspect=tier>=3?pick(["impf","perf"],1,r)[0]:"impf";
+  const voices=["std","std",...(taught.has("caus.impf.1sg")?["caus"]:[]),...(taught.has("pass.impf.1sg")?["pass"]:[])];
+  const voice=pick(voices,1,r)[0];
+  const aspect=taught.has("std.perf.1sg")?pick(["impf","perf"],1,r)[0]:"impf";
   const key=voice+"."+aspect+"."+person;
   const form=formVal(verb,key);
   if(!form)return makeSentence(pool,tier,r,avoid,"copAdj");
@@ -4389,7 +4597,7 @@ function makeSentence(pool,tier,r,avoid,pattern){
   let ro=subjRo+" — "+roFirst(verb);
   if(pat==="verbObj"){
     const noun=choose(nounsS);
-    const oKey=tier>=4&&r()<0.4?"acc.pl":"acc.sg";
+    const oKey=taught.has("acc.pl")&&r()<0.4?"acc.pl":"acc.sg";
     const acc=formVal(noun,oKey)||formVal(noun,"acc.sg")||noun.form;
     const oPl=oKey==="acc.pl"&&acc===formVal(noun,"acc.pl");
     ck+=" "+acc; en+=" the "+(oPl?enPlural(enFirst(noun)):enFirst(noun));
@@ -4402,7 +4610,7 @@ function makeSentence(pool,tier,r,avoid,pattern){
     (pat==="verbObj"?", cu obiectul la acuzativ (model „Heshkii shyadhza”)":"")+".";
   const noteEn="Verb conjugated from the table ("+inLang("en",()=>keyLabel(key))+") of "+verb.form+ipaTxt(verb)+" “"+enGloss(verb)+"”"+
     (pat==="verbObj"?", with the object in the accusative (pattern “Heshkii shyadhza”)":"")+".";
-  return{ck:ck+".",en:en+" ["+aspLabelEn+"].",ro:ro+" ["+voiceRo+", "+aspLabelRo+"].",entries,pattern:pat,
+  return{ck:ck+".",en:en+" ["+aspLabelEn+"].",ro:ro+" ["+voiceRo+", "+aspLabelRo+"].",entries,pattern:pat,formKey:key,
     noteRo,noteEn,note:t(noteRo,noteEn)};
 }
 function sentenceIpaLine(s){
@@ -4636,16 +4844,17 @@ function formMeaning(e,key){
   return keyLabel(key);
 }
 function formContextExercise(pool,tier,r,avoid,keys){
+  keys=keys||activeKeys();
   const cand=pool.filter(e=>FORMS[e.form]&&!UNV_TABLES[e.form]&&!isProper(e)&&e.form!=="belala");
   if(!cand.length)return null;
   for(let attempt=0;attempt<16;attempt++){
     const e=pickFresh(cand,1,r,avoid)[0];
     const myKeys=allKeysFor(e).filter(k=>{const v=formVal(e,k);
-      return (!keys||keys.has(k))&&v&&norm(v)!==norm(e.form);});
+      return keys.has(k)&&v&&norm(v)!==norm(e.form);});
     if(!myKeys.length)continue;
     const key=pick(myKeys,1,r)[0];
     const val=formVal(e,key);
-    const others=distinctFormValues(e,val);
+    const others=distinctFormValues(e,val,keys);
     if(others.length<3)continue;
     const opts=shuffle([val,...pick(others,3,r)],r);
     let frame;
@@ -4660,12 +4869,13 @@ function formContextExercise(pool,tier,r,avoid,keys){
     }else{
       frame='<span class="blank">?</span>';
     }
+    const fam=familyForKey(key);
     const ex={type:"fill",skill:"form",shown:frame,options:opts,answer:val,entry:e,
-      qkey:"formctx|"+e.form+"|"+key};
+      formKey:key,family:fam?fam.id:null,qkey:"formctx|"+e.form+"|"+key};
     ex.relang=o=>{
       o.title=t("Alege forma corectă în context","Choose the correct form in context");
       o.sub="„"+esc(glossForFormEx(e,val))+"” · "+'<span class="pair">'+esc(e.form)+ipaHTML(e)+" ·</span> "+pairStartHTML(t("sens cerut: ","requested meaning: "),formMeaning(e,key),true);
-      o.explain=val+" = "+keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" („"+glossShort(e)+"”). "+formRapidContext(e,key,val)+" "+t("Celelalte opțiuni sunt alte forme din același tabel.","The other options are other forms from the same table.");
+      o.explain=val+" = "+keyLabel(key)+t(" de la "," of ")+e.form+ipaTxt(e)+" („"+glossShort(e)+"”). "+formRapidContext(e,key,val)+" "+t("Celelalte opțiuni sunt alte forme deja învățate ale aceluiași cuvânt.","The other options are other already-learned forms of the same word.");
     };
     ex.relang(ex);return ex;
   }
@@ -4692,11 +4902,15 @@ function verbSentenceParts(pool,tier,r,avoid,opts){
   const verb=opts.verb||pickFresh(verbs,1,r,avoid)[0];
   if(!verb||!simpleVerb(verb))return null;
   if(opts.withObject&&!TRANSITIVE.has(verb.form))return null;
-  const persons=tier<=2?["1sg","2sg","3sg"]:["1sg","2sg","3sg","1pl","2/3pl"];
-  const person=opts.person||pick(persons,1,r)[0];
+  const allowed=opts.allowedKeys||activeKeys();
   const voice=opts.voice||"std";
-  const aspect=opts.aspect||(tier>=3?pick(["impf","perf"],1,r)[0]:"impf");
+  const aspect=opts.aspect||(allowed.has(voice+".perf.1sg")&&allowed.has(voice+".perf.3sg")
+    ?pick(["impf","perf"],1,r)[0]:"impf");
+  const persons=["1sg","2sg","3sg","1pl","2/3pl"].filter(pn=>allowed.has(voice+"."+aspect+"."+pn));
+  if(!persons.length)return null;
+  const person=opts.person&&persons.includes(opts.person)?opts.person:pick(persons,1,r)[0];
   const key=voice+"."+aspect+"."+person;
+  if(!allowed.has(key))return null;
   const form=formVal(verb,key);
   if(!form)return null;
   const base=simpleVerb(verb);
@@ -4712,13 +4926,15 @@ function verbSentenceParts(pool,tier,r,avoid,opts){
   if(opts.withObject){
     object=opts.objectEntry||pickFresh(nouns,1,r,avoid)[0];
     if(!object)return null;
-    objectKey=opts.objectKey||(tier>=4&&r()<0.4?"acc.pl":"acc.sg");
+    if(!allowed.has("acc.sg"))return null;
+    objectKey=opts.objectKey&&allowed.has(opts.objectKey)?opts.objectKey
+      :(allowed.has("acc.pl")&&r()<0.4?"acc.pl":"acc.sg");
     objectForm=formVal(object,objectKey);
     if(!objectForm){objectKey="acc.sg";objectForm=formVal(object,objectKey);}
     if(!objectForm)return null;
     ck+=" "+objectForm;en+=" the "+(objectKey==="acc.pl"?enPlural(enFirst(object)):enFirst(object));ro+=" + "+roFirst(object)+(objectKey==="acc.pl"?" (plural)":"");entries.push(object);
   }
-  return{verb,person,voice,aspect,key,form,object,objectKey,objectForm,
+  return{verb,person,voice,aspect,key,formKey:key,form,object,objectKey,objectForm,
     ck:ck+".",en:en+" ["+aspectLabelEn(aspect)+"].",
     ro:ro+" ["+voiceLabelRo(voice)+", "+aspectLabelRo(aspect)+"].",entries,pattern:"verb"};
 }
@@ -4743,6 +4959,7 @@ function copSentenceParts(pool,r,avoid,opts){
 function typedEx(skill,shown,answer,entry,qkey,textFn,opts){
   opts=opts||{};
   const ex={type:"type",skill,shown,answer,entry,qkey,
+    formKey:opts.formKey||null,family:opts.family||null,
     acceptForms:opts.acceptForms||[],hintEntries:opts.hintEntries||[],
     shownNoSay:!!opts.shownNoSay,longInput:opts.longInput!=null?opts.longInput:/ /.test(answer)};
   ex.relang=o=>{const x=textFn();o.title=x[0];o.sub=x[1];o.explain=x[2];
@@ -4750,14 +4967,18 @@ function typedEx(skill,shown,answer,entry,qkey,textFn,opts){
   ex.relang(ex);return ex;
 }
 const rewriteHint=()=>t("Rescrie propoziția întreagă, tastat.","Rewrite the whole sentence, typed.");
-function substitutionExercise(pool,tier,r,avoid,mode){
-  if(tier<2)return null;
-  const modes=mode?[mode]:shuffle(tier>=3?["person","aspect","object","word"]:["person","word"],r);
+function substitutionExercise(pool,tier,r,avoid,mode,allowedKeys){
+  const allowed=allowedKeys||activeKeys();
+  const canVerb=allowed.has("std.impf.1sg");
+  const modes=mode?[mode]:shuffle([
+    "person","word",
+    ...(canVerb&&allowed.has("std.perf.1sg")?["aspect"]:[]),
+    ...(canVerb&&allowed.has("acc.sg")?["object"]:[])],r);
   for(const m of modes){
     if(m==="person"){
-      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:tier>=3&&r()<0.5});
+      const base=canVerb?verbSentenceParts(pool,tier,r,avoid,{withObject:allowed.has("acc.sg")&&r()<0.5,allowedKeys:allowed}):null;
       if(base){
-        const persons=(tier<=2?["1sg","2sg","3sg"]:["1sg","2sg","3sg","1pl","2/3pl"]).filter(x=>x!==base.person);
+        const persons=["1sg","2sg","3sg","1pl","2/3pl"].filter(x=>x!==base.person&&allowed.has(base.voice+"."+base.aspect+"."+x));
         for(const target of shuffle(persons,r)){
           const tKey=base.voice+"."+base.aspect+"."+target;
           const tForm=formVal(base.verb,tKey);
@@ -4770,7 +4991,7 @@ function substitutionExercise(pool,tier,r,avoid,mode){
               '<span class="pair">'+t("Persoană nouă: ","New person: ")+esc(personLabel(target))+'</span> · '+rewriteHint(),
             withFormContext(answer+" = "+keyLabel(tKey)+t(" de la "," of ")+base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”). "+
               t("Înainte era ","Before it was ")+base.form+" ("+keyLabel(base.key)+").",base.verb,tKey,cap(tForm))],
-            {longInput:true,hintEntries:base.entries});
+            {longInput:true,hintEntries:base.entries,formKey:tKey,family:(familyForKey(tKey)||{}).id||null});
         }
       }
       const cop=copSentenceParts(pool,r,avoid);
@@ -4790,8 +5011,8 @@ function substitutionExercise(pool,tier,r,avoid,mode){
         }
       }
     }
-    if(m==="aspect"&&tier>=3){
-      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:r()<0.5});
+    if(m==="aspect"&&allowed.has("std.perf.1sg")){
+      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:allowed.has("acc.sg")&&r()<0.5,allowedKeys:allowed});
       if(!base)continue;
       const targetAspect=base.aspect==="impf"?"perf":"impf";
       const tKey=base.voice+"."+targetAspect+"."+base.person;
@@ -4805,10 +5026,10 @@ function substitutionExercise(pool,tier,r,avoid,mode){
           pairStartHTML(t("Aspect nou: ","New aspect: "),aspectLabel(targetAspect),true)+" · "+rewriteHint(),
         withFormContext(answer+" = "+keyLabel(tKey)+t(" de la "," of ")+base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”). "+
           t("Înainte era ","Before it was ")+base.form+" ("+keyLabel(base.key)+").",base.verb,tKey,cap(tForm))],
-        {longInput:true,hintEntries:base.entries});
+        {longInput:true,hintEntries:base.entries,formKey:tKey,family:(familyForKey(tKey)||{}).id||null});
     }
-    if(m==="object"&&tier>=3){
-      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:true});
+    if(m==="object"&&allowed.has("acc.sg")){
+      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:true,allowedKeys:allowed});
       if(!base||!base.object)continue;
       const nouns=pool.filter(e=>e.pos==="n."&&e.form!==base.object.form&&FORMS[e.form]&&!UNV_TABLES[e.form]
         &&glossShort(e)!==glossShort(base.object)&&/^[A-Za-z][a-z]*$/.test(enFirst(e)));
@@ -4826,7 +5047,7 @@ function substitutionExercise(pool,tier,r,avoid,mode){
           '<span class="pair">'+t("Obiect nou: ","New object: ")+sayWordHTML(fresh)+" „"+esc(glossShort(fresh))+'”</span> · '+rewriteHint(),
         answer+" "+pairStartTxt(t("Obiectul nou la ","The new object in the "),keyLabel(base.objectKey))+
           t(" de la "," of ")+fresh.form+ipaTxt(fresh)+" = "+newForm+". "+formRapidContext(fresh,base.objectKey,newForm)],
-        {longInput:true,acceptForms:accept,hintEntries:base.entries.concat([fresh])});
+        {longInput:true,acceptForms:accept,hintEntries:base.entries.concat([fresh]),formKey:base.objectKey,family:(familyForKey(base.objectKey)||{}).id||null});
     }
     if(m==="word"){
       if(r()<0.5){
@@ -4848,8 +5069,8 @@ function substitutionExercise(pool,tier,r,avoid,mode){
           }
         }
       }
-      if(tier>=3){
-        const base=verbSentenceParts(pool,tier,r,avoid,{withObject:r()<0.5});
+      if(canVerb){
+        const base=verbSentenceParts(pool,tier,r,avoid,{withObject:allowed.has("acc.sg")&&r()<0.5,allowedKeys:allowed});
         if(!base)continue;
         const verbs=pool.filter(e=>simpleVerb(e)&&e.form!==base.verb.form&&glossShort(e)!==glossShort(base.verb)
           &&(!base.object||TRANSITIVE.has(e.form)));
@@ -4866,7 +5087,7 @@ function substitutionExercise(pool,tier,r,avoid,mode){
           pairStartHTML(t("Sens acum: ","Meaning now: "),meaningOf(base))+" · "+
             '<span class="pair">'+t("Verb nou: ","New verb: ")+sayWordHTML(fresh)+" „"+esc(glossShort(fresh))+'”</span> · '+rewriteHint(),
           withFormContext(answer+" = "+keyLabel(base.key)+t(" de la "," of ")+fresh.form+ipaTxt(fresh)+" („"+glossShort(fresh)+"”).",fresh,base.key,newForm)],
-          {longInput:true,acceptForms:accept,hintEntries:base.entries.concat([fresh])});
+          {longInput:true,acceptForms:accept,hintEntries:base.entries.concat([fresh]),formKey:base.key,family:(familyForKey(base.key)||{}).id||null});
       }
     }
   }
@@ -4894,8 +5115,11 @@ function typedPhraseCompletionExercise(pool,tier,r,avoid,phrase){
     p.ck+" — "+p.en+". "+missing+t(" vine de la "," comes from ")+x.e.form+ipaTxt(x.e)+" = "+glossFull(x.e)+"."],
     {longInput:false,hintEntries:[x.e]});
 }
-function typedCompletionExercise(pool,tier,r,avoid,mode){
-  const modes=mode?[mode]:shuffle(tier<=1?["adj","phrase"]:tier===2?["adj","verb","object","phrase"]:["verb","object","phrase","adj"],r);
+function typedCompletionExercise(pool,tier,r,avoid,mode,allowedKeys){
+  const allowed=allowedKeys||activeKeys();
+  const modes=mode?[mode]:shuffle(["adj","phrase",
+    ...(allowed.has("std.impf.1sg")?["verb"]:[]),
+    ...(allowed.has("std.impf.1sg")&&allowed.has("acc.sg")?["object"]:[])],r);
   for(const m of modes){
     if(m==="phrase"){
       const ex=typedPhraseCompletionExercise(pool,tier,r,avoid);
@@ -4914,8 +5138,8 @@ function typedCompletionExercise(pool,tier,r,avoid,mode){
         cop.ck+" = "+meaningOf(cop)+" "+cop.adj.form+ipaTxt(cop.adj)+" = "+glossShort(cop.adj)+"."],
         {longInput:false,shownNoSay:true,acceptForms:sameGlossForms(cop.adj),hintEntries:cop.entries});
     }
-    if(m==="verb"&&tier>=2){
-      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:tier>=3&&r()<0.6});
+    if(m==="verb"&&allowed.has("std.impf.1sg")){
+      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:allowed.has("acc.sg")&&r()<0.6,allowedKeys:allowed});
       if(!base||norm(base.form)===norm(base.verb.form))continue;
       const shown='<span class="blank">?</span>'+(base.object?" "+esc(base.objectForm):"")+".";
       const accept=sameGlossForms(base.verb).map(f=>{const e=BYFORM[f];return e?formVal(e,base.key):null;}).filter(Boolean);
@@ -4926,10 +5150,10 @@ function typedCompletionExercise(pool,tier,r,avoid,mode){
           pairStartHTML(t("sens cerut: ","requested meaning: "),keyLabel(base.key),true),
         withFormContext(base.ck+" = "+meaningOf(base)+" "+base.form+" = "+keyLabel(base.key)+t(" de la "," of ")+
           base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”).",base.verb,base.key,base.form)],
-        {longInput:false,shownNoSay:true,acceptForms:accept,hintEntries:base.entries});
+        {longInput:false,shownNoSay:true,acceptForms:accept,hintEntries:base.entries,formKey:base.key,family:(familyForKey(base.key)||{}).id||null});
     }
-    if(m==="object"&&tier>=2){
-      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:true});
+    if(m==="object"&&allowed.has("acc.sg")){
+      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:true,allowedKeys:allowed});
       if(!base||!base.object||norm(base.objectForm)===norm(base.object.form)
         ||norm(base.objectForm)===norm((base.object.ipa||"").replace(/[ˈˌː]/g,"")))continue;
       const shown=esc(cap(base.form))+' <span class="blank">?</span>.';
@@ -4941,19 +5165,20 @@ function typedCompletionExercise(pool,tier,r,avoid,mode){
           pairStartHTML(t("sens cerut: ","requested meaning: "),keyLabel(base.objectKey),true),
         withFormContext(base.ck+" = "+meaningOf(base)+" "+base.objectForm+" = "+keyLabel(base.objectKey)+t(" de la "," of ")+
           base.object.form+ipaTxt(base.object)+" („"+glossShort(base.object)+"”).",base.object,base.objectKey,base.objectForm)],
-        {longInput:false,shownNoSay:true,acceptForms:accept,hintEntries:base.entries});
+        {longInput:false,shownNoSay:true,acceptForms:accept,hintEntries:base.entries,formKey:base.objectKey,family:(familyForKey(base.objectKey)||{}).id||null});
     }
   }
   return null;
 }
-function correctMistakeExercise(pool,tier,r,avoid,mode){
-  if(tier<2)return null;
-  const modes=mode?[mode]:shuffle(tier>=3?["verb","noun","verb"]:["noun"],r);
+function correctMistakeExercise(pool,tier,r,avoid,mode,allowedKeys){
+  const allowed=allowedKeys||activeKeys();
+  if(!allowed.has("std.impf.1sg"))return null;
+  const modes=mode?[mode]:shuffle(allowed.has("acc.sg")?["verb","noun","verb"]:["verb"],r);
   for(const m of modes){
     if(m==="noun"){
-      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:true,aspect:tier>=3?undefined:"impf"});
+      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:true,allowedKeys:allowed});
       if(!base||!base.object||norm(base.objectForm)===norm(base.object.form))continue;
-      const wrongKeys=allKeysFor(base.object).filter(k=>k!==base.objectKey&&formVal(base.object,k)&&formVal(base.object,k)!==base.objectForm);
+      const wrongKeys=allKeysFor(base.object).filter(k=>allowed.has(k)&&k!==base.objectKey&&formVal(base.object,k)&&formVal(base.object,k)!==base.objectForm);
       if(!wrongKeys.length)continue;
       const wrongKey=pick(wrongKeys,1,r)[0];
       const wrongForm=formVal(base.object,wrongKey);
@@ -4966,24 +5191,27 @@ function correctMistakeExercise(pool,tier,r,avoid,mode){
           t("O formă e greșită. ","One form is wrong. ")+rewriteHint(),
         base.ck+" "+t("Forma greșită ","The wrong form ")+wrongForm+" = "+keyLabel(wrongKey)+t(" de la "," of ")+
           base.object.form+ipaTxt(base.object)+t("; obiectul cere ","; the object needs ")+keyLabel(base.objectKey)+" = "+base.objectForm+". "+formRapidContext(base.object,base.objectKey,base.objectForm)],
-        {longInput:true,shownNoSay:true,hintEntries:base.entries});
+        {longInput:true,shownNoSay:true,hintEntries:base.entries,formKey:base.objectKey,family:(familyForKey(base.objectKey)||{}).id||null});
     }
-    if(m==="verb"&&tier>=3){
-      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:r()<0.5});
+    if(m==="verb"){
+      const base=verbSentenceParts(pool,tier,r,avoid,{withObject:allowed.has("acc.sg")&&r()<0.5,allowedKeys:allowed});
       if(!base||norm(base.form)===norm(base.verb.form))continue;
-      const changes=["person","aspect"];
-      if(tier>=4)changes.push("voice");
+      const changes=["person",...(allowed.has(base.voice+".perf.1sg")?["aspect"]:[]),...(allowed.has("caus.impf.1sg")||allowed.has("pass.impf.1sg")?["voice"]:[])];
       let done=null;
       for(const change of shuffle(changes,r)){
         let wrongKey=null;
         if(change==="person"){
-          const others=["1sg","2sg","3sg","1pl","2/3pl"].filter(x=>x!==base.person);
+          const others=["1sg","2sg","3sg","1pl","2/3pl"].filter(x=>x!==base.person&&allowed.has(base.voice+"."+base.aspect+"."+x));
+          if(!others.length)continue;
           wrongKey=base.voice+"."+base.aspect+"."+pick(others,1,r)[0];
         }else if(change==="aspect"){
           wrongKey=base.voice+"."+(base.aspect==="impf"?"perf":"impf")+"."+base.person;
         }else{
-          wrongKey=pick(["std","caus","pass"].filter(v=>v!==base.voice),1,r)[0]+"."+base.aspect+"."+base.person;
+          const vs=["std","caus","pass"].filter(v=>v!==base.voice&&allowed.has(v+"."+base.aspect+"."+base.person));
+          if(!vs.length)continue;
+          wrongKey=pick(vs,1,r)[0]+"."+base.aspect+"."+base.person;
         }
+        if(!allowed.has(wrongKey))continue;
         const wrongForm=formVal(base.verb,wrongKey);
         if(!wrongForm||wrongForm===base.form)continue;
         const shown=cap(wrongForm)+(base.object?" "+base.objectForm:"")+".";
@@ -4995,7 +5223,7 @@ function correctMistakeExercise(pool,tier,r,avoid,mode){
             t("O formă e greșită. ","One form is wrong. ")+rewriteHint(),
           base.ck+" "+t("Forma greșită ","The wrong form ")+wrongForm+" = "+keyLabel(wrongKey)+t(" de la "," of ")+
             base.verb.form+ipaTxt(base.verb)+t("; sensul cere ","; the meaning needs ")+keyLabel(base.key)+" = "+base.form+". "+formRapidContext(base.verb,base.key,base.form)],
-          {longInput:true,shownNoSay:true,hintEntries:base.entries});
+          {longInput:true,shownNoSay:true,hintEntries:base.entries,formKey:base.key,family:(familyForKey(base.key)||{}).id||null});
         break;
       }
       if(done)return done;
@@ -5005,13 +5233,17 @@ function correctMistakeExercise(pool,tier,r,avoid,mode){
 }
 function transformationExercise(pool,tier,r,avoid,mode,opts){
   opts=opts||{};
-  const modes=mode?[mode]:shuffle([tier>=3||opts.allowAspect?"aspect":null,tier>=4||opts.allowVoice?"voice":null].filter(Boolean),r);
+  const allowed=opts.allowedKeys||activeKeys();
+  const canAspect=opts.allowAspect||allowed.has("std.perf.1sg");
+  const canVoice=opts.allowVoice||allowed.has("caus.impf.1sg")||allowed.has("pass.impf.1sg");
+  const modes=mode?[mode]:shuffle([canAspect?"aspect":null,canVoice?"voice":null].filter(Boolean),r);
   for(const m of modes){
-    if(m==="aspect"&&(tier>=3||opts.allowAspect)){
-      const base=verbSentenceParts(pool,Math.max(tier,3),r,avoid,{withObject:r()<0.5,voice:"std"});
+    if(m==="aspect"&&canAspect){
+      const base=verbSentenceParts(pool,Math.max(tier,3),r,avoid,{withObject:allowed.has("acc.sg")&&r()<0.5,voice:"std",allowedKeys:allowed});
       if(!base)continue;
       const targetAspect=base.aspect==="impf"?"perf":"impf";
       const tKey="std."+targetAspect+"."+base.person;
+      if(!allowed.has(tKey))continue;
       const tForm=formVal(base.verb,tKey);
       if(!tForm||tForm===base.form)continue;
       const answer=cap(tForm)+(base.object?" "+base.objectForm:"")+".";
@@ -5024,14 +5256,17 @@ function transformationExercise(pool,tier,r,avoid,mode,opts){
           (targetAspect==="perf"
             ?t("Perfectivul închide acțiunea — ca o fotografie, nu ca un film.","The perfective closes the action — like a photograph, not a film.")
             :t("Imperfectivul lasă acțiunea în desfășurare — ca un film, nu ca o fotografie.","The imperfective leaves the action in progress — like a film, not a photograph."))+" "+formRapidContext(base.verb,tKey,tForm)],
-        {longInput:true,hintEntries:base.entries});
+        {longInput:true,hintEntries:base.entries,formKey:tKey,family:(familyForKey(tKey)||{}).id||null});
     }
-    if(m==="voice"&&(tier>=4||opts.allowVoice)){
-      const fromVoice=!opts.targetVoice&&tier>=5&&r()<0.35?pick(["caus","pass"],1,r)[0]:"std";
-      const targetVoice=opts.targetVoice||(fromVoice==="std"?pick(["caus","pass"],1,r)[0]:"std");
-      const base=verbSentenceParts(pool,Math.max(tier,4),r,avoid,{voice:fromVoice});
+    if(m==="voice"&&canVoice){
+      const voiceOpts=["caus","pass"].filter(v=>allowed.has(v+".impf.1sg"));
+      const fromVoice=!opts.targetVoice&&voiceOpts.length&&S.done["conjugare-7"]&&r()<0.35?pick(voiceOpts,1,r)[0]:"std";
+      const targetVoice=opts.targetVoice||(fromVoice==="std"?pick(voiceOpts,1,r)[0]:"std");
+      if(!targetVoice)continue;
+      const base=verbSentenceParts(pool,Math.max(tier,4),r,avoid,{voice:fromVoice,allowedKeys:allowed});
       if(!base)continue;
       const tKey=targetVoice+"."+base.aspect+"."+base.person;
+      if(!allowed.has(tKey))continue;
       const tForm=formVal(base.verb,tKey);
       if(!tForm||tForm===base.form)continue;
       const answer=cap(tForm)+".";
@@ -5042,7 +5277,7 @@ function transformationExercise(pool,tier,r,avoid,mode,opts){
           pairStartHTML(t("Voce nouă: ","New voice: "),voiceLabel(targetVoice),true)+" · "+rewriteHint(),
         withFormContext(answer+" = "+keyLabel(tKey)+t(" de la "," of ")+base.verb.form+ipaTxt(base.verb)+" („"+glossShort(base.verb)+"”). "+
           t("Înainte era ","Before it was ")+base.form+" ("+keyLabel(base.key)+").",base.verb,tKey,cap(tForm))],
-        {longInput:true,hintEntries:base.entries});
+        {longInput:true,hintEntries:base.entries,formKey:tKey,family:(familyForKey(tKey)||{}).id||null});
     }
   }
   return null;
@@ -5056,11 +5291,12 @@ function frameFor(e,key,formHtml){
   }
   return formHtml;
 }
-function typedFormCompletionExercise(e,key,r){
+function typedFormCompletionExercise(e,key,r,allowedKeys){
   if(!e||isProper(e)||!FORMS[e.form]||UNV_TABLES[e.form])return null;
+  const allowed=allowedKeys||activeKeys();
   const ipaPlain=norm((e.ipa||"").replace(/[ˈˌː]/g,""));
   const keys=allKeysFor(e).filter(k=>{const v=formVal(e,k);
-    return v&&norm(v)!==norm(e.form)&&norm(v)!==ipaPlain;});
+    return allowed.has(k)&&v&&norm(v)!==norm(e.form)&&norm(v)!==ipaPlain;});
   const k=key&&keys.includes(key)?key:pick(keys,1,r)[0];
   if(!k)return null;
   const val=formVal(e,k);
@@ -5070,21 +5306,22 @@ function typedFormCompletionExercise(e,key,r){
     "„"+esc(glossForFormEx(e,val))+"” · "+'<span class="pair">'+esc(e.form)+ipaHTML(e)+" ·</span> "+
       pairStartHTML(t("sens cerut: ","requested meaning: "),formMeaning(e,k),true),
     withFormContext(val+" = "+keyLabel(k)+t(" de la "," of ")+e.form+ipaTxt(e)+" („"+glossShort(e)+"”).",e,k,val)],
-    {longInput:false,shownNoSay:true,hintEntries:[e]});
+    {longInput:false,shownNoSay:true,hintEntries:[e],formKey:k,family:(familyForKey(k)||{}).id||null});
 }
-function correctFormMistakeExercise(e,key,r){
+function correctFormMistakeExercise(e,key,r,allowedKeys){
   if(!e||isProper(e)||!FORMS[e.form]||UNV_TABLES[e.form])return null;
+  const allowed=allowedKeys||activeKeys();
   const ipaPlain=norm((e.ipa||"").replace(/[ˈˌː]/g,""));
   const keys=allKeysFor(e).filter(k=>{const v=formVal(e,k);
-    return v&&norm(v)!==norm(e.form)&&norm(v)!==ipaPlain;});
+    return allowed.has(k)&&v&&norm(v)!==norm(e.form)&&norm(v)!==ipaPlain;});
   const k=key&&keys.includes(key)?key:pick(keys,1,r)[0];
   if(!k)return null;
   const val=formVal(e,k);
-  const wrongKeys=allKeysFor(e).filter(x=>x!==k&&formVal(e,x)&&norm(formVal(e,x))!==norm(val));
+  const wrongKeys=allKeysFor(e).filter(x=>allowed.has(x)&&x!==k&&formVal(e,x)&&norm(formVal(e,x))!==norm(val));
   if(!wrongKeys.length)return null;
   const wrongKey=pick(wrongKeys,1,r)[0];
   const wrongForm=formVal(e,wrongKey);
-  const isAccObject=FORMS[e.form][0]==="n"&&k.indexOf("acc.")===0;
+  const isAccObject=FORMS[e.form][0]==="n"&&k.indexOf("acc.")===0&&allowed.has("std.perf.1sg");
   const shown=isAccObject?"Bellii "+wrongForm+".":frameFor(e,k,esc(wrongForm));
   const answer=isAccObject?"Bellii "+val+".":frameFor(e,k,val).replace(/<[^>]*>/g,"");
   return typedEx("correction",esc(shown),answer,e,"correctform|"+e.form+"|"+k+"|"+wrongKey,()=>[
@@ -5094,7 +5331,7 @@ function correctFormMistakeExercise(e,key,r){
       (isAccObject?" · "+'<span class="pair">bellii = '+t("„am ținut”","“I held”")+'</span>':""),
     answer+" "+t("Forma greșită ","The wrong form ")+wrongForm+" = "+keyLabel(wrongKey)+t(" de la "," of ")+
       e.form+ipaTxt(e)+t("; sensul cere ","; the meaning needs ")+keyLabel(k)+" = "+val+". "+formRapidContext(e,k,val)],
-    {shownNoSay:true,hintEntries:[e]});
+    {shownNoSay:true,hintEntries:[e],formKey:k,family:(familyForKey(k)||{}).id||null});
 }
 
 /* --- fraze reale: cuvânt cu cuvânt, apoi fraza întreagă (metoda 2) --- */
@@ -5316,21 +5553,18 @@ function fillUp(ex,target,makers){
   }
   return dedupeEx(ex).slice(0,target);
 }
-function buildTestExercises(kind,unit,r,avoid){
+function buildTestExercisesInner(kind,unit,r,avoid){
   let pool,tier,keys;
   if(kind==="checkpoint"&&unit){
     pool=poolUpToUnit(unit);
     tier=levelTier(UNITS.indexOf(unit));
-    keys=new Set();
-    LESSONS.filter(l=>UNITS.indexOf(l.unit)<=UNITS.indexOf(unit)&&l.kind==="grammar")
-      .forEach(l=>l.keys.forEach(k=>keys.add(k)));
-    if(!keys.size)keys=learnedKeys(tier);
-    else learnedKeys(Math.min(tier,2)).forEach(k=>keys.add(k));
+    keys=keysUpToUnit(unit); /* numai familiile modulelor până la unitatea asta */
   }else{
     pool=learnedPool().entries;
     tier=levelTier();
-    keys=learnedKeys(tier);
+    keys=taughtKeys(); /* numai familiile terminate efectiv */
   }
+  ACTIVE_KEYS=keys;
   const ex=[];
   if(kind==="module"){
     /* metoda 1: propoziții din cuvintele ultimelor lecții, direcții alternate */
@@ -5377,9 +5611,9 @@ function buildTestExercises(kind,unit,r,avoid){
     for(let i=0;i<6;i++)ex.push(formContextExercise(pool,tier,r,avoid,keys));
     ex.push(typedCompletionExercise(pool,tier,r,avoid));
     ex.push(typedCompletionExercise(pool,tier,r,avoid));
-    ex.push(tier>=2?correctMistakeExercise(pool,tier,r,avoid):formContextExercise(pool,tier,r,avoid,keys));
-    ex.push(tier>=3?transformationExercise(pool,tier,r,avoid)
-      :tier>=2?substitutionExercise(pool,tier,r,avoid):typedCompletionExercise(pool,tier,r,avoid));
+    ex.push(correctMistakeExercise(pool,tier,r,avoid)||formContextExercise(pool,tier,r,avoid,keys));
+    ex.push(transformationExercise(pool,tier,r,avoid)
+      ||substitutionExercise(pool,tier,r,avoid)||typedCompletionExercise(pool,tier,r,avoid));
     return fillUp(ex,10,[()=>formContextExercise(pool,tier,r,avoid,keys),
       ()=>typedCompletionExercise(pool,tier,r,avoid),
       ()=>correctMistakeExercise(pool,tier,r,avoid),
@@ -5401,10 +5635,10 @@ function buildTestExercises(kind,unit,r,avoid){
         x.skill="vocab";x.qkey="drill|"+e.form+"|type|"+r();return x;},
       e=>{const x=formContextExercise([e],tier,r,null,keys)||mcExercise(e,r,"ck2ro");
         if(!x.skill)x.skill="vocab";if(!x.qkey)x.qkey="drill|"+e.form+"|form|"+r();return x;},
-      e=>{const x=typedFormCompletionExercise(e,null,r)
+      e=>{const x=typedFormCompletionExercise(e,null,r,keys)
           ||(e.form.replace(/ /g,"").length<2?mcExercise(e,r,"ro2ck"):typeVocabExercise(e,false));
         x.qkey="drill|"+e.form+"|typedcomp|"+r();return x;},
-      e=>{const x=(tier>=2?correctFormMistakeExercise(e,null,r):null)||mcExercise(e,r,"ro2ck");
+      e=>{const x=correctFormMistakeExercise(e,null,r,keys)||mcExercise(e,r,"ro2ck");
         x.qkey="drill|"+e.form+"|correct|"+r();return x;}];
     const rounds=[[],[],[]];
     words.forEach((e,i)=>{
@@ -5431,8 +5665,8 @@ function buildTestExercises(kind,unit,r,avoid){
   if(ph[0]){ex.push(phraseWordExercise(ph[0],r));ex.push(phraseWholeExercise(ph[0],r));}
   ex.push(freeExercise(pool,tier,r,avoid,"ck2en"));
   ex.push(freeExercise(pool,tier,r,avoid,"en2ck"));
-  ex.push(tier>=3?(r()<0.5?correctMistakeExercise(pool,tier,r,avoid):transformationExercise(pool,tier,r,avoid))
-    :tier>=2?correctMistakeExercise(pool,tier,r,avoid):typedCompletionExercise(pool,tier,r,avoid));
+  ex.push((r()<0.5?correctMistakeExercise(pool,tier,r,avoid):transformationExercise(pool,tier,r,avoid))
+    ||correctMistakeExercise(pool,tier,r,avoid)||typedCompletionExercise(pool,tier,r,avoid));
   ex.push(bankExercise(pool,tier,r,avoid,false));
   if(ph[1])ex.push(phraseWholeExercise(ph[1],r));
   return fillUp(ex,target,[
@@ -5445,6 +5679,10 @@ function buildTestExercises(kind,unit,r,avoid){
     ()=>transformationExercise(pool,tier,r,avoid),
     ()=>bankExercise(pool,tier,r,avoid,r()<0.5)]);
 }
+function buildTestExercises(kind,unit,r,avoid){
+  try{return buildTestExercisesInner(kind,unit,r,avoid);}
+  finally{ACTIVE_KEYS=null;}
+}
 function drillQueue(){
   const forms=[...new Set([...Object.keys(S.drill),...S.mistakes])].filter(f=>BYFORM[f]);
   return forms.map(f=>BYFORM[f]);
@@ -5454,8 +5692,8 @@ const TEST_DEFS={
     desc:"Amestec din toate metodele: vocabular, propoziții traduse în ambele direcții, forme în context, fraze reale, construcție din piese, traducere liberă — plus, după nivel, substituție în propoziție, completare tastată, corectarea greșelii și transformare de aspect/voce, toate rescrise tastat.",
     descEn:"A mix of all the methods: vocabulary, sentences translated in both directions, forms in context, real phrases, building from pieces and free translation — plus, by level, substitution in a sentence, typed completion, correct the mistake and aspect/voice transformation, all rewritten typed."},
   module:{title:"1 · Test de modul",titleEn:"1 · Module test",
-    desc:"Propoziții construite doar din cuvintele ultimelor lecții, traduse alternativ Chakobsa → română și română → Chakobsa, cu o substituție în propoziție rescrisă tastat (de la nivelul 2).",
-    descEn:"Sentences built only from the words of the last lessons, translated alternately Chakobsa → English and English → Chakobsa, with a substitution in a sentence rewritten typed (from level 2)."},
+    desc:"Propoziții construite doar din cuvintele ultimelor lecții, traduse alternativ Chakobsa → română și română → Chakobsa, cu o substituție în propoziție rescrisă tastat, numai cu forme deja învățate.",
+    descEn:"Sentences built only from the words of the last lessons, translated alternately Chakobsa → English and English → Chakobsa, with a substitution in a sentence rewritten typed, only with already-learned forms."},
   phrases:{title:"2 · Fraze reale din Dune",titleEn:"2 · Real phrases from Dune",
     desc:"Fraze oficiale ordonate după dificultate pentru nivelul tău: mai întâi cuvânt cu cuvânt, apoi fraza întreagă (traducerea oficială, în engleză) și completarea tastată a cuvântului lipsă.",
     descEn:"Official phrases ordered by difficulty for your level: first word by word, then the whole phrase and the typed completion of the missing word."},
@@ -5463,8 +5701,8 @@ const TEST_DEFS={
     desc:"Primești traducerea și cuvintele Chakobsa amestecate; le pui în ordinea corectă. Verifică ordinea și formele. Include și o substituție rescrisă tastat și o completare tastată.",
     descEn:"You get the translation and the Chakobsa words shuffled; you put them in the right order. It checks word order and forms. It also includes a substitution rewritten typed and a typed completion."},
   forms:{title:"4 · Forma corectă în context",titleEn:"4 · The correct form in context",
-    desc:"Alegi între formele aceluiași cuvânt după sens — de exemplu bela / bellaha / bellu / belas: standard, perfectiv, cauzativ sau pasiv. Plus, după nivel: completare tastată, corectarea formei greșite în propoziție și transformare de aspect/voce, rescrise tastat.",
-    descEn:"You choose between the forms of the same word by meaning — for example bela / bellaha / bellu / belas: standard, perfective, causative or passive. Plus, by level: typed completion, correcting a wrong form in a sentence and aspect/voice transformation, rewritten typed."},
+    desc:"Alegi între formele deja învățate ale aceluiași cuvânt după sens — numai familii cu modulul terminat. Plus completare tastată, corectarea formei greșite și transformare, rescrise tastat, tot numai din ce ai învățat.",
+    descEn:"You choose between the already-learned forms of the same word by meaning — only families whose module you finished. Plus typed completion, correcting a wrong form and transformation, rewritten typed, all only from what you have learned."},
   free:{title:"5 · Traducere liberă (test greu)",titleEn:"5 · Free translation (hard test)",
     desc:"Scrii traducerea întreagă, fără variante. Corectarea compară cuvânt cu cuvânt și îți arată exact unde ai greșit: cuvânt lipsă, în plus sau ordine.",
     descEn:"You write the whole translation, with no options. The correction compares word by word and shows you exactly where you went wrong: missing word, extra word or order."},
@@ -5529,6 +5767,8 @@ function renderTests(){
     (pool.includesCurrent?t(" (inclusiv lecția curentă, ca să poți testa de la început)"," (including the current lesson, so you can test from the start)"):"")+
     t(": complexitate de nivel\u00a0",": complexity level\u00a0")+tier+"/5 — "+tierDesc(tier)+'.</p>'+
     '<div class="levelstats"><span class="chipstat"><b>'+done+'</b>/'+LESSONS.length+' '+t("lecții","lessons")+'</span>'+
+    '<span class="chipstat"><b>'+familiesDone().length+'/'+FORM_FAMILIES.length+'</b> '+t("module de forme","form modules")+'</span>'+
+    (nextFamily()?'<span class="chipstat">'+t("următorul modul: ","next module: ")+'<b>'+esc(familyTitle(nextFamily()))+'</b></span>':"")+
     '<span class="chipstat"><b>'+pool.entries.length+'</b> '+t("cuvinte în bazin","words in the pool")+'</span>'+
     '<span class="chipstat"><b>'+weak.length+'</b> '+t("greșeli de repetat","mistakes to repeat")+'</span></div>'+
     '<div style="height:14px"></div><button class="btn wide" data-test="mixed">'+t("Test complet nou · 12 întrebări","New full test · 12 questions")+'</button>'+
@@ -5584,7 +5824,7 @@ function startLesson(lesson){
     if(!ex.srcLesson&&!lesson.test)ex.srcLesson=lesson.id;
   });
   lessonResultRender=null;
-  L={lesson,exercises,queue:exercises.slice(),i:0,hearts:lesson.test?99:5,correct:0,total:0,xp:0,answered:false,selected:null,requeued:{},results:[]};
+  L={lesson,exercises,queue:exercises.slice(),i:0,hearts:lesson.test?99:5,correct:0,total:0,xp:0,answered:false,selected:null,requeued:{},results:[],streakCorrect:0,bonusAt:3+Math.floor(freshRandom()*3),bonusHTML:""};
   $("#lesson").classList.add("open");
   document.body.style.overflow="hidden";
   drawExercise();
@@ -5602,7 +5842,7 @@ function drawExercise(){
   lessonResultRender=null;
   if(L.i>=L.queue.length)return finishLesson();
   const ex=L.queue[L.i];L.answered=false;L.selected=null;
-  let body='<h2>'+esc(ex.title)+'</h2>';
+  let body=(ex.stage?'<span class="stagepill">'+esc(stageLabel(ex))+'</span>':"")+'<h2>'+esc(ex.title)+'</h2>';
   /* cuvântul/fraza-țintă din enunț se poate asculta oricând (e vizibil);
      enunțul în română/engleză al traducerii libere inverse NU se rostește */
   const headSay=ex.word&&(ex.serif||(ex.entry&&ex.type!=="free"));
@@ -5703,7 +5943,7 @@ function drawExercise(){
         L.matchLeft.classList.remove("sel");L.matchLeft=null;L.matchDone++;
         const e=BYFORM[b.dataset.right];if(e)recordWord(e,true);
         if(L.matchDone>=ex.pairs.length){
-          L.total++;L.correct++;L.xp+=10;
+          L.total++;L.correct++;L.xp+=10;L.bonusHTML=noteCorrectStreak(ex);
           L.results.push({ok:L.matchErrors===0,skill:"match",entry:null,srcLesson:ex.srcLesson||null});
           showFeedback(true,t("Toate perechile sunt corecte.","All the pairs are correct."),ex);
         }
@@ -5746,10 +5986,51 @@ function recordWord(e,ok){
     if(!S.mistakes.includes(e.form))S.mistakes.push(e.form);}
   S.mastery[e.form]=m;save();
 }
+
+/* Recompensă variabilă, dar mereu conținut de limbă: după o serie
+   imprevizibilă de răspunsuri corecte (3–5), feedback-ul aduce o frază
+   reală din Dune sau familia de rădăcină a cuvântului — ceva învățat,
+   nu un cârlig gol. */
+function bonusContentHTML(ex){
+  const head='<span style="display:block;margin-top:10px"><b>'+t("Bonus de serie corectă — conținut nou:","Correct-streak bonus — new content:")+'</b></span>';
+  const e=ex&&ex.entry;
+  if(e&&e.root&&freshRandom()<0.5){
+    const kin=ENTRIES.filter(x=>x.root===e.root&&x.form!==e.form&&!isProper(x)).slice(0,3);
+    if(kin.length)return head+'<span style="display:block">'+
+      t("Familia rădăcinii ","The root family ")+'<b>'+esc(e.root)+'</b>: '+
+      [e,...kin].map(x=>esc(x.form)+' „'+esc(glossShort(x))+'”').join(" · ")+'</span>';
+  }
+  const pool=learnedPool().entries;
+  const ph=pickPhrases(pool,Math.max(1,levelTier()),freshRandom,null,1)[0]
+    ||CLEAN_PHRASES[Math.floor(freshRandom()*CLEAN_PHRASES.length)];
+  if(!ph)return "";
+  const gloss=phraseTokens(ph.ck).map(tok=>{const en2=tokenEntry(tok);
+    return en2?cleanToken(tok)+" → "+en2.form+" „"+glossFirst(en2)+"”":null;}).filter(Boolean).join("; ");
+  return head+'<span style="display:block"><i>'+esc(ph.ck)+'</i> — '+esc(ph.en)+
+    (gloss?'<span style="display:block">'+esc(gloss)+'</span>':"")+'</span>';
+}
+function noteCorrectStreak(ex){
+  if(!L)return "";
+  L.streakCorrect=(L.streakCorrect||0)+1;
+  if(L.bonusAt==null)L.bonusAt=3+Math.floor(freshRandom()*3);
+  if(L.streakCorrect>=L.bonusAt){
+    L.streakCorrect=0;L.bonusAt=3+Math.floor(freshRandom()*3);
+    return bonusContentHTML(ex);
+  }
+  return "";
+}
 function grade(ok,ex){
   if(L.answered)return;L.answered=true;L.total++;
   L.results.push({ok,skill:ex.skill||"vocab",entry:ex.entry?ex.entry.form:null,srcLesson:ex.srcLesson||null});
   if(ok){L.correct++;L.xp+=L.lesson.test?5:10;}else if(!L.lesson.test){loseHeart();}
+  L.bonusHTML=ok?noteCorrectStreak(ex):"";
+  if(!ok)L.streakCorrect=0;
+  if(ex.family&&!ex.retry){
+    S.formMastery=S.formMastery||{};
+    const fm=S.formMastery[ex.family]||{ok:0,total:0};
+    fm.total++;if(ok)fm.ok++;
+    S.formMastery[ex.family]=fm;save();
+  }
   if(ex.entry)recordWord(ex.entry,ok);
   if(!ok&&ex.retryFactory){
     /* drill: greșeala revine mai târziu în sesiune, ca variantă nouă */
@@ -5784,7 +6065,7 @@ function showFeedback(ok,explain,ex){
   const noteHTML=noteSegs.length&&!noteSegs.every(seg=>(explain||"").includes(seg))
     ?usageNoteHTML(noteEntry):"";
   $("#feedback").innerHTML='<b>'+(ok?pick(t(["Corect!","Exact!","Foarte bine!","Da, așa e!"],["Correct!","Exactly!","Very good!","Yes, that's it!"]),1,freshRandom)[0]:t("Nu chiar.","Not quite."))+'</b>'+
-    (ex&&ex.explainHTML?ex.explainHTML:'<span>'+esc(explain||"")+'</span>')+noteHTML;
+    (ex&&ex.explainHTML?ex.explainHTML:'<span>'+esc(explain||"")+'</span>')+noteHTML+(ok&&L.bonusHTML?L.bonusHTML:"");
   const check=$("#checkbtn");check.style.display="";check.disabled=false;check.textContent=t("Continuă","Continue");
   check.className="btn"+(ok?"":" sand");
   check.onclick=()=>{L.i++;drawExercise();};
@@ -5865,8 +6146,14 @@ function finishLesson(){
   const gained=L.xp+bonus;
   touchDay();bumpStreak();
   S.xp+=gained;S.todayXp+=gained;
+  const fam=familyForLesson(L.lesson);
+  const firstFamily=fam&&!S.done[L.lesson.id];
+  const earnedFreeze=firstFamily?earnStreakFreeze():false;
   if(!L.lesson.review)S.done[L.lesson.id]=true;
   save();
+  const nextLesson=!L.lesson.review&&L.lesson.idx!=null?LESSONS[L.lesson.idx+1]:null;
+  const nextOpen=nextLesson&&lessonUnlocked(nextLesson)?nextLesson:null;
+  const nfAfter=nextFamily();
   const draw=()=>{
   $("#lesson").innerHTML='<div class="ltop">'+ipabtnHTML()+langbtnHTML()+'</div><div class="lbody"><div class="bigresult">'+
     '<div class="medal">'+ic("trophy")+'</div><h2>'+t("Lecție terminată!","Lesson finished!")+'</h2>'+
@@ -5875,8 +6162,14 @@ function finishLesson(){
     '<div class="card"><b style="color:var(--green)">'+acc+'%</b><span>'+t("acuratețe","accuracy")+'</span></div>'+
     '<div class="card"><b style="color:var(--red)">'+L.hearts+'</b><span>'+t("inimi rămase","hearts left")+'</span></div></div>'+
     (bonus?'<p class="sub">'+t("Bonus +10 XP pentru lecție perfectă.","Bonus +10 XP for a perfect lesson.")+'</p>':"")+
-    '<button class="btn wide" id="donebtn" style="max-width:420px">'+t("Continuă","Continue")+'</button></div></div>';
+    (streakFreezeUsed?'<p class="sub">'+t("Scutul de streak ți-a salvat seria pentru ziua ratată.","Your streak shield saved your streak for the missed day.")+'</p>':"")+
+    (firstFamily?'<p class="sub">'+t("Ai deblocat familia de forme: ","You unlocked the form family: ")+'<b style="color:var(--ink)">'+esc(familyTitle(fam))+'</b>'+t(" — de acum intră în amestecuri, teste și repetare."," — from now on it enters mixes, tests and review.")+
+      (earnedFreeze?t(" Ai câștigat un scut de streak."," You earned a streak shield."):"")+'</p>':"")+
+    (nfAfter&&!firstFamily?'<p class="sub">'+t("Următorul modul de forme pe traseu: ","Next form module on the path: ")+'<b style="color:var(--ink)">'+esc(familyTitle(nfAfter))+'</b></p>':"")+
+    (nextOpen?'<button class="btn wide" id="nextbtn" style="max-width:420px">'+t("Lecția următoare: ","Next lesson: ")+esc(lessonTitle(nextOpen))+'</button><div style="height:10px"></div>':"")+
+    '<button class="btn '+(nextOpen?"ghost ":"")+'wide" id="donebtn" style="max-width:420px">'+t("Înapoi la traseu","Back to the path")+'</button></div></div>';
   $("#donebtn").onclick=endLessonUI;
+  const nb=$("#nextbtn"); if(nb)nb.onclick=()=>{const nl=nextOpen;endLessonUI();openLessonIntro(nl);};
   };
   lessonResultRender=draw;draw();
 }
