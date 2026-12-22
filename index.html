@@ -1085,10 +1085,24 @@ function glossAcceptParts(e){
 const rootVisibleIn=e=>!!(e&&e.root&&norm(e.form).replace(/ /g,"").includes(norm(e.root).replace(/ /g,"")));
 const glossTokens=e=>new Set(norm(glossShort(e)).split(" ").filter(w=>w.length>=2&&
   !["the","and","form","forma","este","sunt","care","with","from","pentru","sau","ori","cel","prin","unui","unei","dintr","într","to","of","in","on","at","by","as","or","an","de","la","pe","cu","un","si"].includes(w)));
+/* Poarta „prezentat înainte de a fi cerut”: în timpul generării unui
+   exercițiu (lecție/test/checkpoint/repetare/drill) ACTIVE_PRESENTED
+   conține doar formele prezentate deja — intro-ul lecției curente +
+   lecțiile anterioare pe traseu, respectiv lecțiile terminate efectiv
+   pentru teste. Nici ținta, nici distractorii, nici rudele din indicii
+   nu pot veni din afara acestui set. */
+var ACTIVE_PRESENTED=null, ACTIVE_PHRASES=null;
+const gateOk=e=>!ACTIVE_PRESENTED||!e||ACTIVE_PRESENTED.has(e.form);
+function withPresented(forms,phrases,fn){
+  const pf=ACTIVE_PRESENTED,pp=ACTIVE_PHRASES;
+  ACTIVE_PRESENTED=forms?new Set(forms):null;
+  ACTIVE_PHRASES=phrases?new Set(phrases):null;
+  try{return fn();}finally{ACTIVE_PRESENTED=pf;ACTIVE_PHRASES=pp;}
+}
 function familyKin(e,excludeGlosses){
   if(!e||!e.root)return null;
   const ex=new Set((excludeGlosses||[]).map(norm)),mine=glossTokens(e);
-  const kin=ENTRIES.filter(x=>x.root===e.root&&x.form!==e.form&&!isProper(x)
+  const kin=ENTRIES.filter(x=>x.root===e.root&&x.form!==e.form&&!isProper(x)&&gateOk(x)
     &&norm(glossShort(x))!==norm(glossShort(e))&&!ex.has(norm(glossShort(x)))
     &&!norm(glossShort(x)).split(" ").includes(norm(e.form))
     &&![...glossTokens(x)].some(w=>mine.has(w)));
@@ -3696,7 +3710,7 @@ function reviewExerciseFor(item,r){
   if(id.startsWith("f:")){
     const parts=id.split(":"),famId=parts[1],key=parts.slice(2).join(":");
     const fam=FORM_FAMILIES.find(f=>f.id===famId);
-    const pool=ENTRIES.filter(e=>FORMS[e.form]&&!UNV_TABLES[e.form]&&!isProper(e)
+    const pool=ENTRIES.filter(e=>FORMS[e.form]&&!UNV_TABLES[e.form]&&!isProper(e)&&gateOk(e)
       &&allKeysFor(e).includes(key)&&formVal(e,key)&&norm(formVal(e,key))!==norm(e.form));
     const e=pool.length?pick(pool,1,r)[0]:null;
     if(e){
@@ -3728,6 +3742,10 @@ function reviewExerciseFor(item,r){
   return ex;
 }
 function startReviewSession(size){
+  const forms=knownForms(),phrases=knownPhrases();
+  return withPresented(forms,phrases,()=>startReviewSessionInner(size,forms,phrases));
+}
+function startReviewSessionInner(size,forms,phrases){
   const r=freshRandom;
   let items=interleaveDue(srsDueItems());
   if(items.length<size){
@@ -3751,6 +3769,7 @@ function startReviewSession(size){
     }
   }
   if(!exercises.length){toast(t("Mai fă o lecție întâi — repetarea are nevoie de material învățat.","Do a lesson first — review needs learned material."));return;}
+  exercises.presentedForms=[...forms];exercises.presentedPhrases=[...phrases];
   closeSheet();
   startLesson({id:"review-"+Date.now(),title:t("Repetare","Review"),titleEn:"Review",
     kind:"vocab",review:true,reviewSession:true,exercises,
@@ -4429,7 +4448,7 @@ const glossClash=(a,b)=>["en","ro"].some(lang=>inLang(lang,()=>{
 }));
 function distractorEntries(entry,n,r,field){
   const val=e=>typeof field==="function"?field(e):e[field];
-  const pool=ENTRIES.filter(e=>e.form!==entry.form&&val(e)&&val(e)!==val(entry)&&!glossClash(e,entry)
+  const pool=ENTRIES.filter(e=>e.form!==entry.form&&gateOk(e)&&val(e)&&val(e)!==val(entry)&&!glossClash(e,entry)
     &&(isProper(entry)||!isProper(e))); /* numele proprii nu sunt distractori pentru cuvinte obișnuite */
   const same=pool.filter(e=>e.pos===entry.pos);
   const rest=pool.filter(e=>e.pos!==entry.pos);
@@ -4482,7 +4501,7 @@ function typeVocabExercise(e,letters,hint){
    (liiyet, shayi huluud, sich tabir), iar unde scrierea e chiar numele
    (arrakis, jamis) se întreabă care nume e din categoria dată. */
 function properExercise(entry,r,dir){
-  const others=ENTRIES.filter(e=>isProper(e)&&e.form!==entry.form&&properName(e)!==properName(entry));
+  const others=ENTRIES.filter(e=>isProper(e)&&gateOk(e)&&e.form!==entry.form&&properName(e)!==properName(entry));
   const seenNames=new Set([properName(entry)]),distr=[];
   for(const e of shuffle(others,r)){if(seenNames.has(properName(e)))continue;seenNames.add(properName(e));distr.push(e);if(distr.length>=3)break;}
   const optEntries=shuffle([entry,...distr],r);
@@ -4576,6 +4595,13 @@ function validExercise(ex){
   return true;
 }
 function buildExercises(l){
+  const ex=withPresented(presentedFormsUpToLesson(l),presentedPhrasesUpToLesson(l),
+    ()=>buildExercisesInner(l));
+  ex.presentedForms=[...presentedFormsUpToLesson(l)];
+  ex.presentedPhrases=[...presentedPhrasesUpToLesson(l)];
+  return ex;
+}
+function buildExercisesInner(l){
   const r=freshRandom; /* proaspăt la fiecare pornire, inclusiv la reluare */
   const ex=[];
   const tag=(x,stage,set)=>{if(x){x.stage=stage;x.stageSet=set||"vocab";}return x;};
@@ -4625,15 +4651,15 @@ function buildExercises(l){
   else if(l.kind==="writing"){
     /* Scrierea se învață pe sens și pe forma de dicționar; formele
        flexionate au modulele lor dedicate mai târziu pe traseu. */
-    const words=l.words?l.words.map(f=>BYFORM[f]).filter(Boolean)
-      :ENTRIES.filter(e=>l.pat.test(e.form)&&e.form.length>=3);
-    const shown=pick(words,Math.min(8,words.length),r);
+    /* doar exemplele prezentate în intro — niciun cuvânt nou cerut */
+    const words=introEntriesOf(l);
+    const shown=words.slice();
     ex.push(tag(matchExercise(pick(shown,Math.min(4,shown.length),r),r,false),1));
     pick(shown,2,r).forEach(e=>ex.push(tag(mcExercise(e,r,"ck2ro"),1)));
     pick(shown,1,r).forEach(e=>ex.push(tag(mcExercise(e,r,"ro2ck"),2)));
     if(l.words){
       pick(shown,2,r).forEach(e=>{
-        const roots=[...new Set(ENTRIES.map(x=>x.root).filter(x=>x&&x!==e.root))];
+        const roots=[...new Set(ENTRIES.filter(gateOk).map(x=>x.root).filter(x=>x&&x!==e.root))];
         const rex={type:"mc",word:e.form,options:shuffle([e.root,...pick(roots,3,r)],r),answer:e.root,entry:e};
         rex.relang=o=>{
           o.title=t("Din ce rădăcină vine cuvântul?","Which root does the word come from?");
@@ -4643,7 +4669,7 @@ function buildExercises(l){
         rex.relang(rex);ex.push(tag(rex,2));
       });
     }else{
-      const others=ENTRIES.filter(e=>!l.pat.test(e.form));
+      const others=ENTRIES.filter(e=>gateOk(e)&&!l.pat.test(e.form));
       pick(shown,2,r).forEach(e=>{
         const gex={type:"mc",word:null,options:shuffle([e.form,...pick(others,3,r).map(x=>x.form)],r),answer:e.form,entry:e,optionsCk:true};
         gex.relang=o=>{
@@ -4654,7 +4680,7 @@ function buildExercises(l){
         gex.relang(gex);ex.push(tag(gex,2));
       });
     }
-    const introWords=l.words?words:ENTRIES.filter(e=>l.pat.test(e.form)).slice(0,6);
+    const introWords=words;
     const typableW=introWords.filter(e=>/^[a-z' -]+$/i.test(e.form)&&e.form.length>=2&&e.form.length<=16);
     pick(typableW,Math.min(4,typableW.length),r)
       .forEach(e=>ex.push(tag(typeVocabExercise(e,true,l.idx<=1),3)));
@@ -4670,10 +4696,10 @@ function buildExercises(l){
     const fam=familyForLesson(l);
     const allowed=new Set([...keysBeforeLesson(l),...l.keys]); /* doar cheile predate în modul + familiile anterioare */
     const pool=ENTRIES.filter(e=>{
-      const f=FORMS[e.form];if(!f||UNV_TABLES[e.form]||isProper(e))return false;
+      const f=FORMS[e.form];if(!f||UNV_TABLES[e.form]||isProper(e)||!gateOk(e))return false;
       return (l.pool==="verb"&&f[0]==="v")||(l.pool==="noun"&&f[0]==="n")||(l.pool==="adj"&&f[0]==="a");
     });
-    const offset=hash(l.id)%pool.length;
+    const offset=pool.length?hash(l.id)%pool.length:0;
     const rotated=pool.slice(offset).concat(pool.slice(0,offset));
     const chosen=rotated.slice(0,16);
     const gtag=(x,stage)=>{if(x){tag(x,stage,"grammar");if(fam&&!x.family)x.family=fam.id;}return x;};
@@ -4715,7 +4741,7 @@ function buildExercises(l){
     if(contrast)ex.push(gtag(contrast,4));
     let mixed=null;
     if(l.pool==="verb"){
-      const gpool=chosen.concat(ENTRIES.filter(e=>simpleVerb(e)).slice(0,40));
+      const gpool=chosen.concat(ENTRIES.filter(e=>gateOk(e)&&simpleVerb(e)).slice(0,40));
       const hasCaus=l.keys.some(k=>k.indexOf("caus.")===0);
       const hasPass=l.keys.some(k=>k.indexOf("pass.")===0);
       const allowVoice=hasCaus||hasPass;
@@ -4736,13 +4762,15 @@ function buildExercises(l){
   }
   else if(l.kind==="phrase"){
     let p=l.phrases.filter(ph=>!trivialPhrase(ph));
-    if(p.length<4){ /* ultima lecție are o singură frază, trivială: consolidare cu fraze anterioare */
+    if(p.length<4){ /* ultima lecție are o singură frază, trivială: consolidare doar cu fraze prezentate în lecțiile anterioare */
       const seen=new Set(p.map(x=>x.ck));
-      p=p.concat(CLEAN_PHRASES.filter(x=>!seen.has(x.ck)).slice(-8));
+      const prev=LESSONS.filter(x=>x.kind==="phrase"&&x.idx<l.idx).flatMap(x=>x.phrases)
+        .filter(x=>!seen.has(x.ck)&&!trivialPhrase(x));
+      p=p.concat(prev.slice(-8));
     }
-    shuffle(p,r).slice(0,1).forEach(ph=>{
+    shuffle(p,r).slice(0,2).forEach(ph=>{
       const seenEn=new Set([norm(ph.en)]),distrEn=[];
-      for(const x of shuffle(PHRASES,r)){
+      for(const x of shuffle(PHRASES.filter(x=>!ACTIVE_PHRASES||ACTIVE_PHRASES.has(x.ck)),r)){
         if(seenEn.has(norm(x.en)))continue;seenEn.add(norm(x.en));distrEn.push(x.en);
         if(distrEn.length>=3)break;
       }
@@ -4772,7 +4800,7 @@ function buildExercises(l){
       if(norm(ph.en).split(/[\s-]+/).includes(norm(missing)))return;
       const shown=words.map((w,i)=>i===idx?'<span class="blank">?</span>':esc(w)).join(" ");
       const seenW=new Set([norm(missing)]),poolWords=[];
-      for(const w of shuffle(PHRASES.flatMap(x=>x.ck.replace(/[.!?,]+$/g,"").split(/\s+/)),r)){
+      for(const w of shuffle(PHRASES.filter(x=>!ACTIVE_PHRASES||ACTIVE_PHRASES.has(x.ck)).flatMap(x=>x.ck.replace(/[.!?,]+$/g,"").split(/\s+/)),r)){
         if(w.length<=2||seenW.has(norm(w)))continue;
         const we=tokenEntry(w);
         if(missEntry&&we&&glossClash(we,missEntry))continue; /* sinonim: ar completa corect fraza */
@@ -4791,7 +4819,7 @@ function buildExercises(l){
       if(words.length<2||words.length>9)return;
       const seenTile=new Set(words.map(norm)),extra=[];
       const ansEntries=words.map(w=>tokenEntry(w)).filter(Boolean);
-      for(const w of shuffle(PHRASES.flatMap(x=>x.ck.replace(/[.!?,]+$/g,"").split(/\s+/)),r)){
+      for(const w of shuffle(PHRASES.filter(x=>!ACTIVE_PHRASES||ACTIVE_PHRASES.has(x.ck)).flatMap(x=>x.ck.replace(/[.!?,]+$/g,"").split(/\s+/)),r)){
         if(w.length<=2||seenTile.has(norm(w)))continue;
         const we=tokenEntry(w);
         /* piesă-sinonim sau altă formă a aceluiași cuvânt: frază alternativă corectă */
@@ -4954,7 +4982,7 @@ function reverseFormExercise(e,r,allowedKeys,forceKey){
   if(!keys.length)return null;
   const key=forceKey&&keys.includes(forceKey)?forceKey:pick(keys,1,r)[0];
   const val=formVal(e,key);
-  const pool=ENTRIES.filter(x=>x.form!==e.form&&x.pos===e.pos&&!isProper(x));
+  const pool=ENTRIES.filter(x=>x.form!==e.form&&gateOk(x)&&x.pos===e.pos&&!isProper(x));
   if(pool.length<3)return null;
   const opts=shuffle([e.form,...pick(pool,3,r).map(x=>x.form)],r);
   const fam=familyForKey(key);
@@ -5069,23 +5097,85 @@ function typedVocabFromPool(pool,r,avoid){
    frazele din Dune sunt cele oficiale, neatinse. Nimic inventat ca dată:
    formele vin din tabele, glosele din dicționar, belala rămâne fără tabel,
    IPA-ul suspect rămâne marcat UNVERIFIED. */
+var FIRST_PRESENTED_IDX=null;
 function grammarPoolEntries(l){
   const pool=ENTRIES.filter(e=>{
     const f=FORMS[e.form];if(!f||UNV_TABLES[e.form]||isProper(e))return false;
-    return (l.pool==="verb"&&f[0]==="v")||(l.pool==="noun"&&f[0]==="n")||(l.pool==="adj"&&f[0]==="a");
+    if(!((l.pool==="verb"&&f[0]==="v")||(l.pool==="noun"&&f[0]==="n")||(l.pool==="adj"&&f[0]==="a")))return false;
+    /* lema trebuie să fi fost prezentată într-o lecție anterioară pe
+       traseu (substantivele înainte de cazuri, verbele înainte de
+       conjugare, adjectivele deja parcurse înainte de grade) */
+    return !FIRST_PRESENTED_IDX||(FIRST_PRESENTED_IDX[e.form]!=null&&FIRST_PRESENTED_IDX[e.form]<l.idx);
   });
+  if(!pool.length)return [];
   const offset=hash(l.id)%pool.length;
   return pool.slice(offset).concat(pool.slice(0,offset)).slice(0,14);
 }
-function lessonEntries(l){
+/* Cuvintele prezentate efectiv în intro-ul lecției, înainte de exerciții. */
+function introEntriesOf(l){
+  if(!l)return [];
   if(l.kind==="vocab")return l.words.slice();
   if(l.kind==="writing")return l.words?l.words.map(f=>BYFORM[f]).filter(Boolean)
-    :ENTRIES.filter(e=>l.pat.test(e.form)).slice(0,8);
+    :ENTRIES.filter(e=>l.pat.test(e.form)).slice(0,6);
+  if(l.kind==="grammar")return grammarPoolEntries(l).slice(0,3);
+  return [];
+}
+function lessonEntries(l){
+  if(l.kind==="vocab")return l.words.slice();
+  if(l.kind==="writing")return introEntriesOf(l);
   if(l.kind==="grammar")return grammarPoolEntries(l);
   return [];
 }
 const ENTRY_LESSON={};
 LESSONS.forEach(l=>lessonEntries(l).forEach(e=>{if(!ENTRY_LESSON[e.form])ENTRY_LESSON[e.form]=l.id;}));
+/* Prima prezentare a fiecărei forme pe traseu: intro de scriere, lista
+   de cuvinte noi a lecției de vocabular sau o frază prezentată în
+   intro-ul lecției de fraze. Lecțiile de gramatică nu introduc leme noi. */
+FIRST_PRESENTED_IDX={};
+LESSONS.forEach(l=>{
+  introEntriesOf(l).forEach(e=>{if(FIRST_PRESENTED_IDX[e.form]==null)FIRST_PRESENTED_IDX[e.form]=l.idx;});
+  if(l.kind==="phrase")l.phrases.forEach(ph=>phraseTokens(ph.ck).forEach(tok=>{
+    const e=tokenEntry(tok);if(e&&FIRST_PRESENTED_IDX[e.form]==null)FIRST_PRESENTED_IDX[e.form]=l.idx;}));
+});
+function presentedFormsUpToLesson(l){
+  const set=new Set();
+  ENTRIES.forEach(e=>{if(FIRST_PRESENTED_IDX[e.form]!=null&&FIRST_PRESENTED_IDX[e.form]<=l.idx)set.add(e.form);});
+  introEntriesOf(l).forEach(e=>set.add(e.form));
+  return set;
+}
+function presentedPhrasesUpToLesson(l){
+  const set=new Set();
+  LESSONS.forEach(x=>{if(x.kind==="phrase"&&x.idx<=l.idx)x.phrases.forEach(ph=>set.add(ph.ck));});
+  return set;
+}
+/* Ce a întâlnit efectiv utilizatorul: lecții terminate (intro + cuvinte
+   noi + fraze prezentate + lemele modulelor de gramatică terminate),
+   cuvinte exersate/greșite și abilități SRS deja create. Nimic din
+   lecția curentă neterminată, nimic „ca să iasă testul”. */
+function knownForms(){
+  const set=new Set();
+  doneLessons().forEach(l=>{
+    introEntriesOf(l).forEach(e=>set.add(e.form));
+    if(l.kind==="vocab")l.words.forEach(e=>set.add(e.form));
+    if(l.kind==="grammar")grammarPoolEntries(l).forEach(e=>set.add(e.form));
+    if(l.kind==="phrase")l.phrases.forEach(ph=>phraseTokens(ph.ck).forEach(tok=>{
+      const e=tokenEntry(tok);if(e)set.add(e.form);}));
+  });
+  Object.keys(S.mastery||{}).forEach(f=>{if(BYFORM[f])set.add(f);});
+  (S.mistakes||[]).forEach(f=>{if(BYFORM[f])set.add(f);});
+  Object.keys(S.drill||{}).forEach(f=>{if(BYFORM[f])set.add(f);});
+  Object.keys(S.srs||{}).forEach(id=>{
+    if(id.startsWith("v:form:")&&BYFORM[id.slice(7)])set.add(id.slice(7));
+    if(id.startsWith("v:meaning:")&&BYFORM[id.slice(10)])set.add(id.slice(10));
+  });
+  return set;
+}
+function knownPhrases(){
+  const set=new Set();
+  doneLessons().forEach(l=>{if(l.kind==="phrase")l.phrases.forEach(ph=>set.add(ph.ck));});
+  Object.keys(S.srs||{}).forEach(id=>{if(id.startsWith("p:phrase:"))set.add(id.slice(9));});
+  return set;
+}
 /* Reconcilierea progresului după reorganizarea curriculumului: lecțiile
    terminate rămân terminate (aceleași ID-uri, nimic resetat), dar cuvintele
    din ele care nu au încă un nivel de învățare — pentru că în noua
@@ -5127,32 +5217,29 @@ const TIER_DESC={
  5:["tot materialul învățat: fraze întregi din filme, toate vocile și aspectele parcurse, traducere liberă completă",
     "all the learned material: whole phrases from the films, every voice and aspect covered, full free translation"]};
 const tierDesc=tier=>t(TIER_DESC[tier][0],TIER_DESC[tier][1]);
-/* Bazinul învățat: cuvintele din lecțiile terminate + cele exersate (mastery).
-   Dacă e prea mic, intră și lecția curentă, ca testul să fie posibil de la început. */
+/* Bazinul învățat: DOAR cuvinte prezentate în lecții terminate sau
+   exersate efectiv. Lecția curentă neterminată și primele cuvinte
+   neparcurse NU intră — altfel testul cere traducerea unui cuvânt
+   neîntâlnit vreodată. Dacă bazinul e prea mic, testul nu pornește
+   și utilizatorul e trimis la o lecție. */
 function learnedPool(){
-  const map={};
-  doneLessons().forEach(l=>lessonEntries(l).forEach(e=>map[e.form]=e));
-  Object.keys(S.mastery).forEach(f=>{if(BYFORM[f])map[f]=BYFORM[f];});
-  S.mistakes.forEach(f=>{if(BYFORM[f])map[f]=BYFORM[f];});
-  let includesCurrent=false;
-  if(Object.keys(map).length<14){
-    const cur=currentLesson();
-    if(cur){lessonEntries(cur).forEach(e=>map[e.form]=e);includesCurrent=true;}
-  }
-  /* la început, saluturile și pronumele din primele lecții dau material de
-     propoziție simplă; fără ele testul de traducere n-ar avea ce construi */
-  const exprCount=Object.values(map).filter(e=>["expr.","interj."].includes(e.pos)).length;
-  if(frontierUnitIdx()<=1&&exprCount<4){
-    firstWords.slice(0,16).forEach(e=>map[e.form]=e);
-    includesCurrent=true;
-  }
-  return{entries:Object.values(map),includesCurrent};
+  const entries=[...knownForms()].map(f=>BYFORM[f]).filter(Boolean);
+  return{entries,includesCurrent:false};
 }
+/* Checkpoint: doar lecțiile terminate până la unitatea lui inclusiv. */
 function poolUpToUnit(u){
-  const map={};
-  LESSONS.filter(l=>UNITS.indexOf(l.unit)<=UNITS.indexOf(u))
-    .forEach(l=>lessonEntries(l).forEach(e=>map[e.form]=e));
-  return Object.values(map);
+  const ui=UNITS.indexOf(u),set=new Set();
+  doneLessons().filter(l=>UNITS.indexOf(l.unit)<=ui).forEach(l=>{
+    introEntriesOf(l).forEach(e=>set.add(e.form));
+    if(l.kind==="vocab")l.words.forEach(e=>set.add(e.form));
+    if(l.kind==="grammar")grammarPoolEntries(l).forEach(e=>set.add(e.form));
+    if(l.kind==="phrase")l.phrases.forEach(ph=>phraseTokens(ph.ck).forEach(tok=>{
+      const e=tokenEntry(tok);if(e)set.add(e.form);}));
+  });
+  Object.keys(S.mastery||{}).forEach(f=>{
+    const lid=ENTRY_LESSON[f],l=LESSONS.find(x=>x.id===lid);
+    if(BYFORM[f]&&l&&UNITS.indexOf(l.unit)<=ui)set.add(f);});
+  return [...set].map(f=>BYFORM[f]).filter(Boolean);
 }
 /* Numai familiile terminate: nivelul (tier) dă lungimea/complexitatea
    propozițiilor, niciodată forme neînvățate. */
@@ -5242,13 +5329,19 @@ function gradedPhrases(n){
   if(near.length)return near.slice(0,n);
   return scored.sort((a,b)=>b.cov-a.cov||a.len-b.len).slice(0,n);
 }
+function phraseGateOk(p,poolSet){
+  if(ACTIVE_PHRASES&&ACTIVE_PHRASES.has(p.ck))return true;
+  return phraseTokens(p.ck).every(tok=>{
+    const e=tokenEntry(tok);
+    return e&&(isProper(e)||poolSet.has(e.form));});
+}
 function pickPhrases(pool,tier,r,avoid,n,minWords){
   const poolSet=new Set(pool.map(e=>e.form));
   const maxWords=[0,3,4,5,7,99][tier];
-  let cand=CLEAN_PHRASES.filter(p=>{const w=phraseTokens(p.ck).length;return w>=(minWords||1)&&w<=maxWords;});
-  /* întâi banda de acoperire 95–98% cunoscut, dacă există destule */
-  const band=cand.filter(p=>{const c=phraseCoverage(p,poolSet);return c>=0.9;});
-  if(band.length>=Math.max(n*2,4))cand=band;
+  /* o frază se cere doar dacă a fost prezentată sau fiecare cuvânt al
+     ei a fost prezentat — altfel e traducere de material neîntâlnit */
+  let cand=CLEAN_PHRASES.filter(p=>{const w=phraseTokens(p.ck).length;
+    return w>=(minWords||1)&&w<=maxWords&&phraseGateOk(p,poolSet);});
   cand=cand.slice().sort((a,b)=>phraseDifficulty(a,poolSet)-phraseDifficulty(b,poolSet));
   const prog=LESSONS.length?doneLessons().length/LESSONS.length:0;
   const center=Math.floor(cand.length*Math.min(0.85,prog*0.9+(tier-1)*0.08));
@@ -5862,6 +5955,7 @@ function typedPhraseCompletionExercise(pool,tier,r,avoid,phrase){
   const promptToks=new Set(norm(p.en+" "+(p.lit||"")).split(" "));
   const cand=toks.map((tok,i)=>({tok,i,e:tokenEntry(tok)}))
     .filter(x=>x.e&&!isProper(x.e)&&cleanToken(x.tok).length>=3
+      &&((ACTIVE_PHRASES&&ACTIVE_PHRASES.has(p.ck))||gateOk(x.e))
       &&!promptToks.has(norm(cleanToken(x.tok)))
       &&!toks.some((tok,j)=>j!==x.i&&norm(cleanToken(tok))===norm(cleanToken(x.tok)))
       /* sinonim cu aceeași primă literă și lungime (isadha/isatha):
@@ -6112,7 +6206,7 @@ function phraseWordExercise(p,r){
   /* cuvântul al cărui sens e deja scris în traducerea oficială din
      enunț nu se întreabă: ar fi copiere, nu înțelegere */
   const enToks=new Set(norm(p.en).split(" "));
-  const clean=withEntry.filter(x=>{const g=norm(inLang("en",()=>glossFirst(x.e))).replace(/^to /,"");
+  const clean=withEntry.filter(x=>gateOk(x.e)).filter(x=>{const g=norm(inLang("en",()=>glossFirst(x.e))).replace(/^to /,"");
     if(g&&!enToks.has(g.split(" ")[0]))return true;
     return false;})
     /* răspunsul scris în titlu (ker „word” în „what does the underlined
@@ -6136,7 +6230,7 @@ function phraseWordExercise(p,r){
 function phraseWholeExercise(p,r){
   if(trivialPhrase(p))return null;
   const seenEn=new Set([norm(p.en)]),distrEn=[];
-  for(const x of shuffle(CLEAN_PHRASES,r)){
+  for(const x of shuffle(CLEAN_PHRASES.filter(x=>!ACTIVE_PHRASES||ACTIVE_PHRASES.has(x.ck)),r)){
     if(seenEn.has(norm(x.en)))continue;seenEn.add(norm(x.en));distrEn.push(x.en);
     if(distrEn.length>=3)break;
   }
@@ -6354,7 +6448,8 @@ function buildTestExercisesInner(kind,unit,r,avoid){
   if(kind==="checkpoint"&&unit){
     pool=poolUpToUnit(unit);
     tier=levelTier(UNITS.indexOf(unit));
-    keys=keysUpToUnit(unit); /* numai familiile modulelor până la unitatea asta */
+    /* familiile modulelor până la unitatea asta ȘI terminate efectiv */
+    keys=new Set([...keysUpToUnit(unit)].filter(k=>taughtKeys().has(k)));
   }else{
     pool=learnedPool().entries;
     tier=levelTier();
@@ -6485,8 +6580,21 @@ function buildTestExercisesInner(kind,unit,r,avoid){
     ()=>bankExercise(pool,tier,r,avoid,r()<0.5)]);
 }
 function buildTestExercises(kind,unit,r,avoid){
-  try{return buildTestExercisesInner(kind,unit,r,avoid);}
-  finally{ACTIVE_KEYS=null;}
+  const forms=kind==="checkpoint"&&unit
+    ?new Set(poolUpToUnit(unit).map(e=>e.form))
+    :knownForms();
+  drillQueue().forEach(e=>forms.add(e.form));
+  const phrases=knownPhrases();
+  if(kind==="checkpoint"&&unit){
+    const ui=UNITS.indexOf(unit);
+    doneLessons().filter(l=>l.kind==="phrase"&&UNITS.indexOf(l.unit)<=ui)
+      .forEach(l=>l.phrases.forEach(ph=>phrases.add(ph.ck)));
+  }
+  try{
+    const ex=withPresented(forms,phrases,()=>buildTestExercisesInner(kind,unit,r,avoid));
+    ex.presentedForms=[...forms];ex.presentedPhrases=[...phrases];
+    return ex;
+  }finally{ACTIVE_KEYS=null;}
 }
 function drillQueue(){
   const forms=[...new Set([...Object.keys(S.drill),...S.mistakes])].filter(f=>BYFORM[f]);
@@ -6571,7 +6679,7 @@ function renderTests(){
     (cur?t("Ești la <b style=\"color:var(--ink)\">","You are at <b style=\"color:var(--ink)\">")+esc(unitTitle(cur.unit))+"</b>, "+t("lecția „","the lesson “")+esc(lessonTitle(cur))+t("”. ","”. ")
         :t("Ai terminat tot traseul. ","You finished the whole path. "))+
     t("Testele folosesc doar cuvintele și formele parcurse până aici","The tests use only the words and forms covered so far")+
-    (pool.includesCurrent?t(" (inclusiv lecția curentă, ca să poți testa de la început)"," (including the current lesson, so you can test from the start)"):"")+
+    t(" — nimic din lecții neparcurse"," — nothing from lessons you have not covered")+
     t(": complexitate de nivel\u00a0",": complexity level\u00a0")+tier+"/5 — "+tierDesc(tier)+'.</p>'+
     '<div class="levelstats"><span class="chipstat"><b>'+done+'</b>/'+LESSONS.length+' '+t("lecții","lessons")+'</span>'+
     '<span class="chipstat"><b>'+familiesDone().length+'/'+FORM_FAMILIES.length+'</b> '+t("module de forme","form modules")+'</span>'+
@@ -6625,6 +6733,8 @@ function renderTests(){
 let L=null;
 function startLesson(lesson){
   const exercises=lesson.exercises||buildExercises(lesson);
+  ACTIVE_PRESENTED=exercises.presentedForms?new Set(exercises.presentedForms):null;
+  ACTIVE_PHRASES=exercises.presentedPhrases?new Set(exercises.presentedPhrases):null;
   exercises.forEach(ex=>{
     if(!ex.skill)ex.skill=ex.type==="match"?"match":ex.type==="bank"?"build":ex.type==="fill"?"phrase":"vocab";
     if(ex.entry&&!ex.srcLesson)ex.srcLesson=ENTRY_LESSON[ex.entry.form];
@@ -6636,7 +6746,7 @@ function startLesson(lesson){
   document.body.style.overflow="hidden";
   drawExercise();
 }
-function endLessonUI(){ stopSpeaking();$("#lesson").classList.remove("open");document.body.style.overflow="";L=null;lessonResultRender=null;render(); }
+function endLessonUI(){ stopSpeaking();ACTIVE_PRESENTED=null;ACTIVE_PHRASES=null;$("#lesson").classList.remove("open");document.body.style.overflow="";L=null;lessonResultRender=null;render(); }
 function lessonTop(){
   const total=L.exercises.length+Object.keys(L.requeued).length;
   const pct=Math.round(L.i/Math.max(1,L.queue.length)*100);
@@ -6808,14 +6918,13 @@ function bonusContentHTML(ex){
   const head='<span style="display:block;margin-top:10px"><b>'+t("Bonus de serie corectă — conținut nou:","Correct-streak bonus — new content:")+'</b></span>';
   const e=ex&&ex.entry;
   if(e&&e.root&&freshRandom()<0.5){
-    const kin=ENTRIES.filter(x=>x.root===e.root&&x.form!==e.form&&!isProper(x)).slice(0,3);
+    const kin=ENTRIES.filter(x=>x.root===e.root&&x.form!==e.form&&!isProper(x)&&gateOk(x)).slice(0,3);
     if(kin.length)return head+'<span style="display:block">'+
       t("Familia de cuvinte: ","The word family: ")+
       [e,...kin].map(x=>esc(x.form)+' „'+esc(glossShort(x))+'”').join(" · ")+'</span>';
   }
   const pool=learnedPool().entries;
-  const ph=pickPhrases(pool,Math.max(1,levelTier()),freshRandom,null,1)[0]
-    ||CLEAN_PHRASES[Math.floor(freshRandom()*CLEAN_PHRASES.length)];
+  const ph=pickPhrases(pool,Math.max(1,levelTier()),freshRandom,null,1)[0];
   if(!ph)return "";
   const gloss=phraseTokens(ph.ck).map(tok=>{const en2=tokenEntry(tok);
     return en2?cleanToken(tok)+" → "+en2.form+" „"+glossFirst(en2)+"”":null;}).filter(Boolean).join("; ");
@@ -6911,7 +7020,7 @@ function contrastHTML(ex){
     }
   }
   if(ex.entry&&ex.entry.root){
-    const kin=ENTRIES.filter(x=>x.root===ex.entry.root&&x.form!==ex.entry.form&&!isProper(x))[0];
+    const kin=ENTRIES.filter(x=>x.root===ex.entry.root&&x.form!==ex.entry.form&&!isProper(x)&&gateOk(x))[0];
     if(kin)return '<span class="contrastbox"><b>'+t("Familia de cuvinte: ","Word family: ")+'</b> '+
       esc(ex.entry.form)+" „"+esc(glossShort(ex.entry))+"” · "+esc(kin.form)+" „"+esc(glossShort(kin))+"”</span>";
   }
