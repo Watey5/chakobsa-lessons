@@ -997,9 +997,29 @@ function usageNoteHTML(e,cls){
   return '<div class="usagenote'+(cls?" "+cls:"")+'"><span class="pair"><b>'+t("Notă:","Note:")+'</b> '+
     esc(m?m[1]:note)+'</span>'+(m&&m[2]?" "+esc(m[2]):"")+'</div>';
 }
-/* Variante atestate cu aceeași glosă scurtă (aaha / aahadha / aahatha):
-   la tastare se acceptă oricare, nu e marcată greșită forma comună. */
-const sameGlossForms=e=>ENTRIES.filter(x=>x.form!==e.form&&glossShort(x)===glossShort(e)).map(x=>x.form);
+/* Variante atestate ale aceluiași cuvânt (aaha / aahadha / aahatha,
+   isadha / isatha, thani / thanith): aceeași glosă scurtă, aceeași parte
+   de vorbire și aceeași rădăcină (sau scriere aproape identică, ca
+   h'is-nata / is-nata, fadilii ruk / fadilim rush). La tastare se acceptă
+   oricare dintre ele, exact cum e scrisă în dicționar.
+   NU se acceptă sinonime distincte care întâmplător au aceeași glosă
+   scurtă (chos ≠ nat „acolo” — nevăzut vs vizibil, ledaga ≠ leki
+   „nisip”, hinat conj. ≠ vannat adv. „atunci”): cuvântul cerut e cel
+   din lecție, cu indiciul lui, iar o literă lipsă (aahada pentru
+   aahadha) e greșeală, nu variantă. */
+const sameGlossForms=e=>ENTRIES.filter(x=>x.form!==e.form&&x.pos===e.pos
+  &&glossShort(x)===glossShort(e)
+  &&(x.root===e.root||editDist(norm(x.form),norm(e.form),2)<=2)).map(x=>x.form);
+/* Sensuri acceptate la tastarea sensului: părțile glosei scurte, fără
+   paranteze și fără fragmente goale („the” singur pentru ardiz, bucăți
+   rupte din „(forme legate de muchii, de lucruri…)” pentru dim). */
+function glossAcceptParts(e){
+  const stop=new Set(["the","a","an","and","or","to","de","la","si","și","sau","un","o","în","in","pe","cu"]);
+  const parts=glossShort(e).replace(/\([^)]*\)/g," ").split(/[,;]/)
+    .map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean)
+    .filter(p=>!stop.has(norm(p))&&!p.includes("…"));
+  return parts.length?parts:[glossShort(e)];
+}
 /* IPA simplificat din dicționar, în [] — atinge cuvântul ca să-l auzi (vezi motorul audio mai jos) */
 const ipaHTML=e=>e&&e.ipa?' <span class="ipa">['+esc(e.ipa)+']</span>'+(e.ipaUnv?' <span class="unv">UNVERIFIED</span>':""):"";
 const ipaTxt=e=>e&&e.ipa?"\u00a0["+e.ipa+"]"+(e.ipaUnv?"\u00a0UNVERIFIED":""):"";
@@ -2212,7 +2232,7 @@ function redrawExercisePreservingState(){
   L.phase=phase;L.promptUsed=promptUsed;L.promptWrong=promptWrong;
   if(phase==="prompt"){
     const foot=$("#lfoot");foot.className="lfoot bad";
-    $("#feedback").innerHTML='<b>'+t("Nu chiar — încă o încercare.","Not quite — one more try.")+'</b>'+promptHintHTML(ex);
+    $("#feedback").innerHTML='<b>'+t("Nu chiar — încă o încercare.","Not quite — one more try.")+'</b>'+promptHintHTML(ex,promptWrong);
     const c=$("#checkbtn");c.disabled=true;c.textContent=t("Schimbă răspunsul","Change your answer");c.className="btn sand";
   }else if(answered){
     L.answered=true;
@@ -4779,7 +4799,7 @@ function structuredInputExercise(pool,r,allowedKeys,force){
 /* Recall tastat al sensului (Chakobsa → sens scris, nu ales). */
 function typedMeaningExercise(e){
   if(!e||isProper(e))return null;
-  const accepts=[...new Set([glossFirst(e),...glossShort(e).split(",").map(x=>x.trim())].filter(Boolean))];
+  const accepts=[...new Set([glossFirst(e),...glossAcceptParts(e)].filter(Boolean))];
   const ex={type:"type",skill:"vocab",answer:glossFirst(e),entry:e,meaningDir:true,
     acceptForms:accepts,qkey:"typemean|"+e.form+"|"+LANG()};
   ex.relang=o=>{
@@ -5935,8 +5955,13 @@ function freeExplainHTML(ex,user){
     '<span class="pair" style="color:var(--green)">'+t("verde = corect","green = correct")+' ·</span> <span class="pair" style="color:var(--red)">'+t("roșu tăiat = în plus/greșit","red crossed out = extra/wrong")+' ·</span> <span class="pair" style="color:var(--sand)">'+t("+galben = lipsește","+yellow = missing")+'</span>'+
     (best.sameWords?' · <b>'+t("cuvintele sunt bune, dar ordinea e greșită","the words are right, but the order is wrong")+'</b>':"")+'</span>'+
     '<span class="diffchips">'+best.chips.map(c=>'<span class="dchip '+c.cls+'">'+esc(c.t)+'</span>').join("")+'</span>'+
+    (best.score<1?'<span style="display:block;margin-top:8px">'+t("Corect înseamnă fiecare cuvânt exact, în ordine — un cuvânt greșit scris sau lipsă nu trece ca răspuns corect, chiar dacă restul e bun.","Correct means every word exact, in order — one misspelled or missing word does not pass as a correct answer, even if the rest is right.")+'</span>':"")+
     '<span style="display:block;margin-top:8px">'+pairStartHTML(t("Răspuns așteptat: ","Expected answer: "),best.answer,true)+'</span>';
-  return{html,ok:best.score>=0.8};
+  /* Nicio iertare procentuală: 80% din cuvinte corecte NU e răspuns
+     corect (așa trecea o formă greșit scrisă într-o propoziție lungă).
+     Procentul rămâne doar informație în corectare; verdictul cere
+     secvența exactă de cuvinte a unui răspuns acceptat. */
+  return{html,ok:best.score>=1};
 }
 function freeExercise(pool,tier,r,avoid,dir){
   let phrase=null,sentence=null,wordEntry=null;
@@ -5973,7 +5998,7 @@ function freeExercise(pool,tier,r,avoid,dir){
     }else{
       const e=wordEntry;
       if(dir==="ck2en"){prompt=e.form+ipaTxt(e);answer=glossFirst(e);
-        accept=glossShort(e).split(",").map(x=>x.trim()).filter(Boolean);}
+        accept=[...new Set([glossFirst(e),...glossAcceptParts(e)])];}
       else{prompt=glossShort(e);answer=e.form;accept=[e.form,...sameGlossForms(e)];}
       explain=withFormOfContext(e.form+ipaTxt(e)+" = "+glossFull(e)+".",e);
     }
@@ -6536,8 +6561,24 @@ function noteCorrectStreak(ex){
 /* Feedback în ordinea dovedită: întâi indiciu (prompt) și auto-reparare,
    abia apoi răspunsul corect + contrast + rescrierea corectării.
    Niciodată doar ✓/✗, niciodată răspunsul înainte de încercare. */
-function promptHintHTML(ex){
+/* Aproape ca scriere, dar nu exact (aahada pentru aahadha): se spune
+   clar că e greșeală de scriere, fără să se dea forma corectă în faza
+   de indiciu. Doar pentru producție Chakobsa tastată, nu pentru sens. */
+function nearMissSpelling(ex,user){
+  if(!user||!ex||ex.type!=="type"||ex.meaningDir)return false;
+  const u=norm(user);
+  if(!u||u.includes(" "))return false;
+  return [ex.answer,...(ex.acceptForms||[])].some(a=>{
+    const v=norm(String(a).replace(/[.!?…]+$/,""));
+    return v&&!v.includes(" ")&&u!==v&&editDist(u,v,2)<=(v.length>=7?2:1);
+  });
+}
+function promptHintHTML(ex,user){
   let hint="";
+  const nearPrefix=nearMissSpelling(ex,user)
+    ?t("Ești foarte aproape ca scriere, dar nu e forma exactă — verifică fiecare literă: h-ul, vocalele și consoanele duble, apostroful, cratima. O literă lipsă înseamnă alt cuvânt sau niciun cuvânt. ",
+            "You are very close in spelling, but it is not the exact form — check every letter: the h, doubled vowels and consonants, the apostrophe, the hyphen. One missing letter means a different word, or no word at all. ")
+    :"";
   if(ex.formKey){
     const parts=ex.formKey.split(".");
     if(parts.length===2&&["nom","acc","gen","loc","all","abl"].includes(parts[0]))
@@ -6567,7 +6608,7 @@ function promptHintHTML(ex){
     hint=t("Mai încearcă o dată, încet: ce anume ți se cere — sens, persoană, caz, aspect?",
            "Try once more, slowly: what exactly is being asked — meaning, person, case, aspect?");
   }
-  return '<span class="promptbox"><b>'+t("Indiciu, nu răspuns: ","A clue, not the answer: ")+'</b>'+hint+
+  return '<span class="promptbox"><b>'+t("Indiciu, nu răspuns: ","A clue, not the answer: ")+'</b>'+nearPrefix+hint+
     '<span style="display:block;margin-top:6px">'+t("Schimbă răspunsul și verifică din nou.","Change your answer and check again.")+'</span></span>';
 }
 function freePromptHTML(ex,user){
@@ -6628,7 +6669,7 @@ function grade(ok,ex){
     L.promptUsed=true;L.phase="prompt";L.promptWrong=user;L.lastFeedbackOk=false;
     const foot=$("#lfoot");foot.className="lfoot bad";
     $("#feedback").innerHTML='<b>'+t("Nu chiar — încă o încercare.","Not quite — one more try.")+'</b>'+
-      (ex.type==="free"?freePromptHTML(ex,user):"")+promptHintHTML(ex);
+      (ex.type==="free"?freePromptHTML(ex,user):"")+promptHintHTML(ex,user);
     const check=$("#checkbtn");check.style.display="";check.disabled=true;
     check.textContent=t("Schimbă răspunsul","Change your answer");check.className="btn sand";
     const inp=$("#typein");if(inp)inp.focus();
@@ -6692,9 +6733,14 @@ function showFeedback(ok,explain,ex,opts){
       '<input id="retypein" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="'+
       esc(t("Rescrie exact…","Retype it exactly…"))+'"></span>';
   }
+  const nearMiss=!ok&&ex&&nearMissSpelling(ex,userValueOf(ex))
+    ?'<span class="contrastbox"><b>'+t("Aproape ca scriere, dar nu exact: ","Close in spelling, but not exact: ")+'</b>'+
+      esc(userValueOf(ex).trim())+' ≠ <b>'+esc(String(ex.answer).replace(/[.!?…]+$/,""))+'</b> — '+
+      t("fiecare literă contează (h, dublări, apostrof, cratimă).","every letter counts (h, doublings, apostrophe, hyphen).")+'</span>'
+    :"";
   $("#feedback").innerHTML='<b>'+title+'</b>'+
     (ex&&ex.explainHTML?ex.explainHTML:'<span>'+esc(explain||"")+'</span>')+
-    contrastHTML(ex)+noteHTML+(ok&&L.bonusHTML?L.bonusHTML:"")+retypeHTML;
+    nearMiss+contrastHTML(ex)+noteHTML+(ok&&L.bonusHTML?L.bonusHTML:"")+retypeHTML;
   const check=$("#checkbtn");check.style.display="";check.textContent=t("Continuă","Continue");
   check.className="btn"+(ok?"":" sand");
   check.onclick=()=>{L.i++;drawExercise();};
