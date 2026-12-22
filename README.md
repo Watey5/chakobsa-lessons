@@ -4,7 +4,7 @@ Learn Chakobsa, the Fremen language from *Dune* — from beginner to advanced.
 
 **Play:** https://watey5.github.io/chakobsa-lessons/
 
-91 lessons in 8 units, a dictionary with 437 entries, 153 phrases from the
+91 lessons in 8 units, a dictionary with 455 entries, 153 phrases from the
 films, and pregenerated audio. You start with word meanings; every
 complicated form family (noun cases, aspect, causative, passive, adjective
 degrees) has its own dedicated module — first only the ending decides the
