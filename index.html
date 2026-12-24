@@ -3979,8 +3979,9 @@ let view="path";
 const NAV=[["path","Lecții","Lessons","path"],["tests","Teste","Tests","target"],["review","Repetare","Review","repeat"],["dict","Dicționar","Dictionary","book"],["phrases","Fraze","Phrases","chat"],["profile","Profil","Profile","user"]];
 function renderNav(){
   $("#brandsub").textContent=t("Lecții · limba fremenilor","Lessons · the Fremen language");
-  $("#sidenav").innerHTML=NAV.map(n=>'<button class="navbtn'+(view===n[0]?" on":"")+'" data-view="'+n[0]+'">'+ic(n[3])+t(n[1],n[2])+'</button>').join("");
-  $("#bottomnav").innerHTML=NAV.map(n=>'<button class="'+(view===n[0]?" on":"")+'" data-view="'+n[0]+'">'+ic(n[3])+'<span>'+t(n[1],n[2])+'</span></button>').join("");
+  const navOn=n=>view===n[0]||(view==="themes"&&n[0]==="tests");
+  $("#sidenav").innerHTML=NAV.map(n=>'<button class="navbtn'+(navOn(n)?" on":"")+'" data-view="'+n[0]+'">'+ic(n[3])+t(n[1],n[2])+'</button>').join("");
+  $("#bottomnav").innerHTML=NAV.map(n=>'<button class="'+(navOn(n)?" on":"")+'" data-view="'+n[0]+'">'+ic(n[3])+'<span>'+t(n[1],n[2])+'</span></button>').join("");
   document.querySelectorAll("[data-view]").forEach(b=>b.onclick=()=>{view=b.dataset.view;render();window.scrollTo(0,0);});
 }
 function renderStats(){
@@ -4002,7 +4003,7 @@ function renderStats(){
 
 /* ================= VIEWS ================= */
 function render(){renderNav();renderStats();
-  ({path:renderPath,tests:renderTests,review:renderReview,dict:renderDict,phrases:renderPhrases,profile:renderProfile})[view]();
+  ({path:renderPath,tests:renderTests,themes:renderThemes,review:renderReview,dict:renderDict,phrases:renderPhrases,profile:renderProfile})[view]();
 }
 /* Povestea Dune (8 panouri cusute, 1:40) e fundalul continuu al .road,
    afișată întreagă, fără tăiere și fără întindere (vezi CSS-ul
@@ -4163,7 +4164,11 @@ function renderPath(){
     (dueN>=50?'<span style="display:block;margin-top:8px;color:var(--spice)"><b>'+
       t("Backlog de repetare mare — materialul nou e pe pauză până scade sub 50 de abilități scadente.","Large review backlog — new material is paused until due skills drop below 50.")+'</b></span>':"")+
     '</p></div>';
-  h+='<button class="btn sand wide" id="testbtn" style="margin-bottom:6px">'+t("Testează-te la nivelul tău · întrebări noi de fiecare dată","Test yourself at your level · new questions every time")+'</button>';
+  h+='<button class="btn sand wide" id="testbtn" style="margin-bottom:10px">'+t("Testează-te la nivelul tău · întrebări noi de fiecare dată","Test yourself at your level · new questions every time")+'</button>';
+  /* Mod separat de testare pe teme: repetarea amestecată rămâne cum e,
+     aici sesiunea stă pe o singură temă (numere, luptă, expresii…),
+     doar cu cuvinte deja prezentate în lecții. */
+  h+='<button class="btn ghost wide" id="themehomebtn" style="margin-bottom:6px">'+t("Test pe teme · alege tema: numere, luptă, expresii…","Theme test · pick a theme: numbers, fighting, expressions…")+'</button>';
   h+='<div class="road"><div class="roadwide" aria-hidden="true"></div>';
   UNITS.forEach(u=>{
     const uStudy=STUDY.filter(x=>{const tg=studyTarget(x);return tg&&tg.unit===u;});
@@ -4219,6 +4224,7 @@ function renderPath(){
   });
   const cb=$("#continuebtn"); if(cb)cb.onclick=()=>pendingStudy?openStudy(pendingStudy,true):openLessonIntro(cur);
   const tb=$("#testbtn"); if(tb)tb.onclick=()=>{view="tests";render();window.scrollTo(0,0);};
+  const thb=$("#themehomebtn"); if(thb)thb.onclick=()=>{view="themes";render();window.scrollTo(0,0);};
   const rf=$("#reviewfirst"); if(rf)rf.onclick=()=>startReviewSession(10);
   placeNodesOnPath();
   watchRoad();
@@ -7402,6 +7408,187 @@ function testMetaLine(kind){
   if(!h||!h.attempts)return t("Încă nefăcut · întrebări generate proaspăt la fiecare pornire","Not taken yet · questions generated fresh at every start");
   return pairsHTML([t("Încercări: ","Attempts: ")+h.attempts,t("ultimul scor: ","last score: ")+"<b>"+h.last+"%</b>",t("cel mai bun: ","best: ")+"<b>"+h.best+"%</b>",t("data viitoare, întrebări noi","next time, new questions")]);
 }
+/* ================= TEST PE TEME (mod separat) =================
+   Repetarea amestecată rămâne exact cum e. Aici alegi o temă și
+   sesiunea stă doar pe cuvintele temei, ca să nu sari de la numere la
+   arme la expresii în același exercițiu. Temele sunt categoriile
+   semantice deja existente în date (SEMANTIC_FIELDS, aceleași ca la
+   indicii), plus expresiile/interjecțiile și numele proprii după
+   partea de vorbire — nimic inventat, niciun cuvânt mutat dintr-o
+   temă în alta. Se întreabă doar cuvinte deja prezentate/învățate
+   (knownForms, același bazin ca testele și repetarea): o temă cu
+   cuvinte neîntâlnite arată câte sunt prezentate din total, iar
+   restul nu sunt întrebate înainte să fie întâlnite în lecții.
+   Sesiunea: 6 cuvinte (sau câte sunt prezentate, dacă sunt mai
+   puține), întâi Chakobsa → sens pentru toate, apoi sens → Chakobsa
+   pentru toate, în ordine aleatoare independentă (twoPassWordOrder,
+   regula de la review). Majoritatea răspunsurilor se scriu din
+   memorie (sens tastat + cuvânt tastat); alegerea multiplă rămâne
+   doar unde sensul tastat nu are un răspuns scurt corect (prefixe
+   derivative, nume proprii). Butonul „?”, indiciile, audio-ul,
+   corecția cu rescriere tolerantă la sens și înregistrarea
+   abilităților sunt cele obișnuite; nu se blochează nimic și
+   restanța de review nu e atinsă altfel decât prin statistica
+   obișnuită a abilității exersate. */
+const inSemanticField=id=>e=>{const f=semanticField(e);return !!f&&f[0]===id;};
+const THEME_DEFS=[
+ {id:"numbers",ro:"Numere și numărare",en:"Numbers and counting",
+  descRo:"Numeralele întâlnite deja în lecții, numărate în ambele direcții.",
+  descEn:"The numerals you have already met in lessons, counted in both directions.",
+  match:inSemanticField("numbers")},
+ {id:"conflict",ro:"Luptă, arme și pericol",en:"Fighting, weapons and danger",
+  descRo:"Luptă, dușmani, arme și pericol — cuvintele de conflict întâlnite deja.",
+  descEn:"Fighting, enemies, weapons and danger — the conflict words you have already met.",
+  match:inSemanticField("conflict")},
+ {id:"expressions",ro:"Expresii și saluturi",en:"Expressions and greetings",
+  descRo:"Saluturi, mulțumiri, urări și expresii fixe, învățate ca întreguri.",
+  descEn:"Greetings, thanks, wishes and fixed expressions, learned as wholes.",
+  match:e=>e.pos==="expr."||e.pos==="interj."},
+ {id:"people",ro:"Oameni, familie și titluri",en:"People, family and titles",
+  descRo:"Oameni, rudenie și titluri — cine este cine.",
+  descEn:"People, kinship and titles — who is who.",
+  match:inSemanticField("people")},
+ {id:"body",ro:"Corpul și părțile lui",en:"The body and its parts",
+  descRo:"Corpul, părțile lui și ce face corpul.",
+  descEn:"The body, its parts and what the body does.",
+  match:inSemanticField("body")},
+ {id:"nature",ro:"Deșert, cer și natură",en:"Desert, sky and nature",
+  descRo:"Deșertul, cerul, apa, vântul și lumea naturală.",
+  descEn:"The desert, the sky, water, wind and the natural world.",
+  match:inSemanticField("nature")},
+ {id:"speech",ro:"Vorbire, cunoaștere și semne",en:"Speech, knowledge and signs",
+  descRo:"Vorbire, nume, povești, semne și cunoaștere.",
+  descEn:"Speech, names, stories, signs and knowledge.",
+  match:inSemanticField("speech")},
+ {id:"movement",ro:"Mișcare și loc",en:"Movement and place",
+  descRo:"Mișcare și loc: a merge, a veni, a rămâne.",
+  descEn:"Movement and place: going, coming, staying.",
+  match:inSemanticField("movement")},
+ {id:"time",ro:"Timp și moment",en:"Time and timing",
+  descRo:"Zile, nopți, momente și timp.",
+  descEn:"Days, nights, moments and time.",
+  match:inSemanticField("time")},
+ {id:"emotion",ro:"Sentimente, minte și credință",en:"Feelings, mind and belief",
+  descRo:"Sentimente, minte și credință.",
+  descEn:"Feelings, mind and belief.",
+  match:inSemanticField("emotion")},
+ {id:"quantity",ro:"Cantitate și măsură",en:"Quantity and measure",
+  descRo:"Cantitate și măsură: mult, destul, tot.",
+  descEn:"Quantity and measure: many, enough, all.",
+  match:inSemanticField("quantity")},
+ {id:"quality",ro:"Calități și stări",en:"Qualities and states",
+  descRo:"Calități și stări: bun, mare, puternic, adevărat.",
+  descEn:"Qualities and states: good, big, strong, true.",
+  match:inSemanticField("quality")},
+ {id:"objects",ro:"Lucruri, locuri și obiecte",en:"Things, places and objects",
+  descRo:"Lucruri, locuri și obiecte făcute de oameni.",
+  descEn:"Things, places and made objects.",
+  match:inSemanticField("objects")},
+ {id:"action",ro:"Muncă, creare și desfacere",en:"Work, making and undoing",
+  descRo:"Muncă, creare, rupere și desfacere.",
+  descEn:"Work, making, breaking and undoing.",
+  match:inSemanticField("action")},
+ {id:"existence",ro:"Viață, moarte și existență",en:"Life, death and existence",
+  descRo:"Viață, moarte și existență.",
+  descEn:"Life, death and existence.",
+  match:inSemanticField("existence")},
+ {id:"grammar",ro:"Gramatică și propoziția",en:"Grammar and the sentence",
+  descRo:"Pronume, prepoziții și cuvintele mici care leagă propoziția.",
+  descEn:"Pronouns, prepositions and the small words that link a sentence.",
+  match:inSemanticField("grammar")},
+ {id:"proper",ro:"Nume proprii",en:"Proper nouns",min:4,
+  descRo:"Nume de oameni, locuri și titluri din Dune — ce fel de nume sunt și cum se scriu.",
+  descEn:"Names of people, places and titles from Dune — what kind of name each is and how it is written.",
+  match:e=>isProper(e)}
+];
+const themeDef=id=>THEME_DEFS.find(d=>d.id===id)||null;
+const themeTitle=id=>{const d=themeDef(id);return d?t(d.ro,d.en):t("Test pe teme","Theme test");};
+function themeEntries(def,known){
+  const total=ENTRIES.filter(def.match);
+  return{total,presented:total.filter(e=>known.has(e.form))};
+}
+const themeReady=(def,presented)=>(presented.length>=(def.min||3));
+function renderThemes(){
+  const known=knownForms();
+  const rows=THEME_DEFS.map(def=>({def,...themeEntries(def,known)}));
+  const readyN=rows.filter(x=>themeReady(x.def,x.presented)).length;
+  let h='<button class="btn ghost" id="themesback" style="margin:10px 0 2px;padding:10px 16px">← '+t("Lecții","Lessons")+'</button>';
+  h+='<h2 class="sec">'+t("Test pe teme","Theme test")+'</h2><p class="sub">'+
+    t("Alegi o temă și primești o sesiune scurtă doar cu cuvinte din tema aceea, deja întâlnite în lecții: întâi Chakobsa → sens pentru toate cuvintele, apoi sens → Chakobsa pentru toate, în altă ordine aleatoare. În majoritatea temelor răspunsurile le scrii din memorie, fără variante. Cuvintele temei pe care nu le-ai întâlnit încă nu sunt întrebate — vezi la fiecare temă câte sunt prezentate din total. Repetarea amestecată rămâne separată, neatinsă.",
+      "Pick a theme and you get a short session with only words from that theme, already met in lessons: first Chakobsa → meaning for all the words, then meaning → Chakobsa for all of them, in a different random order. In most themes you write the answers from memory, with no options. Theme words you have not met yet are not asked — each theme shows how many are presented out of the total. The mixed review stays separate, untouched.")+'</p>';
+  if(!readyN){
+    h+='<div class="card"><b style="font-size:17px">'+t("Nicio temă nu e încă deschisă","No theme is open yet")+'</b>'+
+      '<p class="sub" style="margin:6px 0 0">'+t("O temă se deschide când ai întâlnit cel puțin 3 cuvinte din ea în lecții. Fă mai întâi o lecție, apoi întoarce-te aici.",
+        "A theme opens once you have met at least 3 of its words in lessons. Do a lesson first, then come back here.")+'</p></div>';
+  }
+  h+='<div class="testgrid">';
+  rows.forEach(({def,total,presented})=>{
+    const ready=themeReady(def,presented);
+    const words=Math.min(6,presented.length);
+    const hist=S.tests["theme-"+def.id];
+    h+='<div class="testcard"><h3>'+esc(t(def.ro,def.en))+'</h3><p>'+esc(t(def.descRo,def.descEn))+'</p>'+
+      '<div class="meta">'+pairsHTML([
+        '<span class="pair">'+presented.length+' '+t("din","of")+' '+total.length+' '+t("cuvinte prezentate","words presented")+'</span>',
+        ready?'<span class="pair">'+t("sesiune de ","session of ")+words+' '+t("cuvinte · ambele direcții","words · both directions")+'</span>'
+             :'<span class="pair">'+t("ai nevoie de cel puțin ","you need at least ")+(def.min||3)+' '+t("prezentate ca să începi","presented to start")+'</span>',
+        (hist&&hist.attempts)?'<span class="pair">'+t("cel mai bun: ","best: ")+'<b>'+hist.best+'%</b> · '+t("ultimul: ","last: ")+'<b>'+hist.last+'%</b></span>':""
+      ])+'</div>'+
+      '<button class="btn '+(ready?"sand":"ghost")+' wide" data-theme="'+def.id+'" '+(ready?"":"disabled")+'>'+
+      (ready?t("Începe · ","Start · ")+words+' '+t("cuvinte","words"):t("Mai întâi lecții","Lessons first"))+'</button></div>';
+  });
+  h+='</div>';
+  $("#view").innerHTML=h;
+  $("#themesback").onclick=()=>{view="path";render();window.scrollTo(0,0);};
+  document.querySelectorAll("[data-theme]").forEach(b=>b.onclick=()=>startThemeTest(b.dataset.theme));
+}
+function startThemeTest(id){
+  const def=themeDef(id);if(!def)return;
+  const known=knownForms(),phrases=knownPhrases();
+  const {presented}=themeEntries(def,known);
+  if(!themeReady(def,presented)){
+    toast(t("Tema aceasta nu e încă deschisă — mai întâi întâlnește cuvintele ei în lecții.",
+            "This theme is not open yet — meet its words in lessons first."));
+    return;
+  }
+  const r=freshRandom;
+  const avoid=new Set(S.lastTargets["theme-"+id]||[]);
+  const words=pickFresh(presented,Math.min(6,presented.length),r,avoid);
+  const exercises=withPresented(known,phrases,()=>{
+    const exs=[];
+    words.forEach(e=>{
+      /* trecerea 1: Chakobsa → sens, scris din memorie unde sensul
+         are un răspuns scurt corect; altfel alegere multiplă */
+      let ex=isProper(e)?mcExercise(e,r,"ck2ro"):(typedMeaningExercise(e)||mcExercise(e,r,"ck2ro"));
+      if(ex&&validExercise(ex)){
+        ex.skill="vocab";ex.srsId="v:meaning:"+e.form;ex.qkey="theme|"+id+"|mean|"+e.form;
+        exs.push(ex);
+      }
+      /* trecerea 2: sens → Chakobsa, scris din memorie — inclusiv
+         scrierea numelor proprii (din nume + categorie, nu din
+         variante); doar trecerea 1 la nume proprii e alegere
+         multiplă, pentru că răspunsul e categoria, nu un sens scurt */
+      ex=typeVocabExercise(e,false,false);
+      if(ex&&validExercise(ex)){
+        ex.skill="vocab";ex.srsId="v:form:"+e.form;ex.qkey="theme|"+id+"|form|"+e.form;
+        exs.push(ex);
+      }
+    });
+    return twoPassWordOrder(exs,r);
+  });
+  if(exercises.length<4){
+    toast(t("Nu sunt încă destule cuvinte prezentate în tema aceasta — mai fă o lecție.",
+            "There are not enough presented words in this theme yet — do another lesson first."));
+    return;
+  }
+  exercises.presentedForms=[...known];exercises.presentedPhrases=[...phrases];
+  S.lastTargets["theme-"+id]=words.map(e=>e.form);save();
+  closeSheet();
+  startLesson({id:"theme-"+id+"-"+Date.now(),
+    title:t("Test pe teme · ","Theme test · ")+themeTitle(id),
+    kind:"test",test:true,testKind:"theme",themeId:id,
+    unit:{color:"#e8b34b",title:t("Test pe teme","Theme test"),titleEn:"Theme test"},
+    exercises});
+}
 function renderTests(){
   const pool=learnedPool(), tier=levelTier(), cur=currentLesson();
   const done=doneLessons().length, weak=drillQueue();
@@ -7422,6 +7609,14 @@ function renderTests(){
     '<div style="height:14px"></div><button class="btn wide" data-test="mixed">'+t("Test complet nou · 12 întrebări","New full test · 12 questions")+'</button>'+
     '<p class="meta" style="margin-top:10px;font-size:13px;font-weight:800;color:var(--dim)">'+testMetaLine("mixed")+'</p></div>';
   h+='<div class="testgrid">';
+  /* mod separat: test pe o singură temă, fără să schimbe repetarea amestecată */
+  const themeKnown=new Set(pool.entries.map(e=>e.form));
+  const themesReady=THEME_DEFS.filter(def=>themeReady(def,themeEntries(def,themeKnown).presented)).length;
+  h+='<div class="testcard"><h3>'+t("Test pe teme","Theme test")+'</h3><p>'+
+    t("O sesiune scurtă pe o singură temă — numere, luptă, expresii, corp, deșert… Întâi Chakobsa → sens pentru toate cuvintele, apoi sens → Chakobsa, scris mai ales din memorie. Doar cuvinte deja prezentate în lecții.",
+      "A short session on a single theme — numbers, fighting, expressions, the body, the desert… First Chakobsa → meaning for all the words, then meaning → Chakobsa, written mostly from memory. Only words already presented in lessons.")+'</p>'+
+    '<div class="meta">'+themesReady+'/'+THEME_DEFS.length+' '+t("teme deschise pentru tine acum","themes open for you now")+'</div>'+
+    '<button class="btn sand wide" id="themetestbtn">'+t("Alege tema","Pick a theme")+'</button></div>';
   ["module","phrases","build","forms","free"].forEach(kind=>{
     h+='<div class="testcard"><h3>'+testTitle(kind)+'</h3><p>'+testDesc(kind)+'</p>'+
       '<div class="meta">'+testMetaLine(kind)+'</div>'+
@@ -7455,6 +7650,7 @@ function renderTests(){
       "The built sentences are exercises on attested patterns from the phrases, not quotations; the Dune phrases are the official ones. <i>belala</i> [ˈbelala] does not enter the form exercises (no table in the source, ")+
     '<span class="unv">UNVERIFIED</span>), '+t("iar IPA-ul suspect (<i>ifri, huraha, jiya</i>) rămâne marcat.","and the suspect IPA (<i>ifri, huraha, jiya</i>) stays marked.")+'</p>';
   $("#view").innerHTML=h;
+  const thb=$("#themetestbtn"); if(thb)thb.onclick=()=>{view="themes";render();window.scrollTo(0,0);};
   document.querySelectorAll("[data-test]").forEach(b=>b.onclick=()=>startTest(b.dataset.test));
   document.querySelectorAll("[data-cp]").forEach(b=>b.onclick=()=>{
     const u=UNITS.find(x=>x.id===b.dataset.cp);
@@ -7485,7 +7681,7 @@ function lessonTop(){
   const pct=Math.round(L.i/Math.max(1,L.queue.length)*100);
   return '<div class="ltop">'+ipabtnHTML()+'<button class="lclose" id="lquit" aria-label="'+t("Ieși","Quit")+'">'+ic("x")+'</button>'+
     '<div class="lbar"><i style="width:'+pct+'%"></i></div>'+
-    (L.lesson.test?'<span class="testbadge">Test · '+(L.i+1)+'/'+L.queue.length+'</span>'
+    (L.lesson.test?'<span class="testbadge">'+(L.lesson.testKind==="theme"?t("Test pe teme","Theme test"):"Test")+' · '+(L.i+1)+'/'+L.queue.length+'</span>'
       :L.lesson.reviewSession?'<span class="testbadge">'+t("Repetare","Review")+' · '+(L.i+1)+'/'+L.queue.length+'</span>'
       :'<span class="hearts">'+ic("heart")+L.hearts+'</span>')+langbtnHTML()+'</div>';
 }
@@ -8000,13 +8196,14 @@ function finishTest(){
   const kind=L.lesson.testKind, unit=L.lesson.unit;
   const acc=L.total?Math.round(L.correct/L.total*100):100;
   const isCp=kind==="checkpoint";
+  const isTheme=kind==="theme", themeId=L.lesson.themeId;
   const passed=isCp?acc>=(L.lesson.passMark||70):null;
   touchDay();bumpStreak();
   let bonus=0;
   if(isCp&&passed&&!checkpointPassed(unit))bonus=20;
   const gained=L.xp+bonus;
   S.xp+=gained;S.todayXp+=gained;
-  const key=isCp?"checkpoint-"+unit.id:kind;
+  const key=isCp?"checkpoint-"+unit.id:isTheme?"theme-"+themeId:kind;
   const hist=S.tests[key]||{attempts:0,best:0,last:0};
   hist.attempts++;hist.last=acc;hist.best=Math.max(hist.best,acc);hist.lastAt=Date.now();
   S.tests[key]=hist;
@@ -8021,7 +8218,8 @@ function finishTest(){
   L.results.filter(x=>!x.ok&&x.srcLesson).forEach(x=>weakCount[x.srcLesson]=(weakCount[x.srcLesson]||0)+1);
   const weakLessons=Object.keys(weakCount).sort((a,b)=>weakCount[b]-weakCount[a]).slice(0,3)
     .map(id=>LESSONS.find(l=>l.id===id)).filter(Boolean);
-  S.weakLessons=weakLessons.map(l=>l.id);
+  /* testul pe teme e separat: nu rescrie lista de lecții slabe */
+  if(!isTheme)S.weakLessons=weakLessons.map(l=>l.id);
   save();
   const bySkill={};
   L.results.forEach(x=>{bySkill[x.skill]=bySkill[x.skill]||{ok:0,total:0};bySkill[x.skill].total++;if(x.ok)bySkill[x.skill].ok++;});
@@ -8030,8 +8228,8 @@ function finishTest(){
   const draw=()=>{
   let h='<div class="ltop">'+ipabtnHTML()+langbtnHTML()+'</div><div class="lbody"><div class="bigresult">'+
     '<div class="medal"'+(isCp&&!passed?' style="background:var(--red);box-shadow:0 7px 0 #b03a3a"':"")+'>'+ic(isCp?(passed?"trophy":"target"):"target")+'</div>'+
-    '<h2>'+(isCp?(passed?t("Checkpoint trecut!","Checkpoint passed!"):t("Checkpoint netrecut — încă","Checkpoint not passed — yet")):t("Test terminat","Test finished"))+'</h2>'+
-    '<p class="sub"><span class="pair">'+esc(isCp?"Checkpoint · "+unitShort(unit):testTitle(kind))+' ·</span> <span class="pair">'+L.correct+' '+t("din","of")+' '+L.total+' '+t("corecte","correct")+'</span>'+
+    '<h2>'+(isCp?(passed?t("Checkpoint trecut!","Checkpoint passed!"):t("Checkpoint netrecut — încă","Checkpoint not passed — yet")):isTheme?t("Test pe teme terminat","Theme test finished"):t("Test terminat","Test finished"))+'</h2>'+
+    '<p class="sub"><span class="pair">'+esc(isCp?"Checkpoint · "+unitShort(unit):isTheme?t("Test pe teme · ","Theme test · ")+themeTitle(themeId):testTitle(kind))+' ·</span> <span class="pair">'+L.correct+' '+t("din","of")+' '+L.total+' '+t("corecte","correct")+'</span>'+
     (isCp?(passed?(nextUnit?t(" · ai deblocat "," · you unlocked ")+esc(unitTitle(nextUnit)):t(" · ai terminat tot traseul"," · you finished the whole path"))
       :t(" · îți trebuie 70%. Greșelile au intrat la Repetare inteligentă, iar mai jos ai lecțiile de reluat."," · you need 70%. The mistakes went into Smart repetition, and below are the lessons to redo.")):"")+'</p>'+
     '<div class="resultgrid"><div class="card"><b style="color:var(--sand)">+'+gained+'</b><span>XP</span></div>'+
@@ -8051,15 +8249,19 @@ function finishTest(){
     }).join("")+'</div>';
   }
   if(weakWords.length){
-    h+='<div class="breakdown"><b>'+t("Cuvinte de repetat (3 corecte la rând ca să iasă de pe listă)","Words to repeat (3 correct in a row to leave the list)")+'</b>'+
+    h+='<div class="breakdown"><b>'+(isTheme?t("Cuvintele greșite în tema aceasta (3 corecte la rând ca să iasă de pe listă)","The words you missed in this theme (3 correct in a row to leave the list)")
+      :t("Cuvinte de repetat (3 corecte la rând ca să iasă de pe listă)","Words to repeat (3 correct in a row to leave the list)"))+'</b>'+
       weakWords.map(f=>{const e=BYFORM[f];return e?teachRow(e):"";}).join("")+'</div>';
+  }else if(isTheme){
+    h+='<div class="breakdown"><b>'+t("Niciun cuvânt greșit în tema aceasta.","No missed words in this theme.")+'</b></div>';
   }
   h+='<div class="weakbtns">';
   if(isCp&&!passed&&weakLessons.length){
     h+='<p class="sub" style="margin:0">'+t("Întoarce-te la lecțiile slabe, apoi încearcă un checkpoint nou:","Go back to the weak lessons, then try a new checkpoint:")+'</p>'+
       weakLessons.map(l=>'<button class="btn ghost wide" data-weak="'+l.id+'">'+t("Reia: ","Redo: ")+esc(lessonTitle(l))+' · '+esc(unitShort(l.unit))+'</button>').join("");
   }
-  h+='<button class="btn wide" id="newtestbtn">'+t("Test nou · întrebări noi","New test · new questions")+'</button>';
+  h+='<button class="btn wide" id="newtestbtn">'+(isTheme?t("Test nou pe aceeași temă","New test on the same theme"):t("Test nou · întrebări noi","New test · new questions"))+'</button>';
+  if(isTheme)h+='<button class="btn sand wide" id="otherthemebtn">'+t("Alege altă temă","Pick another theme")+'</button>';
   if(weakWords.length&&kind!=="drill")h+='<button class="btn sand wide" id="drillbtn">'+t("Repetă greșelile acum","Repeat the mistakes now")+'</button>';
   h+='<button class="btn ghost wide" id="donebtn">'+t("Înapoi","Back")+'</button></div></div></div>';
   $("#lesson").innerHTML=h;
@@ -8067,9 +8269,10 @@ function finishTest(){
     const l=LESSONS.find(x=>x.id===b.dataset.weak);
     endLessonUI();if(l)openLessonIntro(l);
   });
-  $("#newtestbtn").onclick=()=>startTest(kind,isCp?unit:null);
+  $("#newtestbtn").onclick=()=>isTheme?startThemeTest(themeId):startTest(kind,isCp?unit:null);
+  const ot=$("#otherthemebtn");if(ot)ot.onclick=()=>{view="themes";endLessonUI();};
   const db=$("#drillbtn");if(db)db.onclick=()=>startTest("drill");
-  $("#donebtn").onclick=()=>{view=isCp?"path":"tests";endLessonUI();};
+  $("#donebtn").onclick=()=>{view=isCp?"path":isTheme?"themes":"tests";endLessonUI();};
   };
   lessonResultRender=draw;draw();
 }
@@ -8124,7 +8327,7 @@ function failLesson(){
     '<h2>'+t("Ai rămas fără inimi","You ran out of hearts")+'</h2><p class="sub">'+t("Nicio problemă — deșertul cere răbdare. Cuvintele greșite te așteaptă la Repetare.","No problem — the desert asks for patience. The words you missed are waiting in Review.")+'</p>'+
     '<button class="btn wide" id="retrybtn" style="max-width:420px">'+t("Încearcă din nou","Try again")+'</button>'+
     '<div style="height:10px"></div><button class="btn ghost wide" id="quitbtn" style="max-width:420px">'+t("Înapoi la traseu","Back to the path")+'</button></div></div>';
-  $("#retrybtn").onclick=()=>lesson.test?startTest(lesson.testKind,lesson.testKind==="checkpoint"?lesson.unit:null):startLesson(lesson);
+  $("#retrybtn").onclick=()=>lesson.test?(lesson.testKind==="theme"?startThemeTest(lesson.themeId):startTest(lesson.testKind,lesson.testKind==="checkpoint"?lesson.unit:null)):startLesson(lesson);
   $("#quitbtn").onclick=endLessonUI;
   };
   lessonResultRender=draw;draw();
