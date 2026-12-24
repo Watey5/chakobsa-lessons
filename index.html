@@ -759,6 +759,7 @@ html,body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none}
 .retypewrap input{width:100%;background:var(--card);border:2.5px solid var(--sand-d);border-radius:14px;
   color:var(--ink);font-size:18px;font-weight:800;padding:13px 15px;outline:none}
 .retypewrap input:focus{border-color:var(--sand)}
+.retypehint{display:block;margin-top:6px;font-size:13px;color:var(--mut);font-weight:700}
 .masteryrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1.5px solid var(--line);font-weight:700;flex-wrap:wrap}
 .masteryrow:last-child{border-bottom:none}
 .masteryrow .grow{flex:1;min-width:150px}
@@ -7856,6 +7857,96 @@ function grade(ok,ex){
   const inp=$("#typein");if(inp)inp.disabled=true;
   showFeedback(ok,ex.explain,ex,{promptedOk,retype:!ok});
 }
+/* Rescrierea corectării fixează răspunsul în memorie, nu e o a doua
+   notare — și nu are voie să blocheze niciodată. Când răspunsul e un
+   sens (glosă cu virgulă, paranteze, mai multe sensuri: afii „many, a
+   lot of”), rescrierea acceptă prima glosă și orice echivalent de sens
+   verificat (meaningAnswerOk), în EN și în RO, la toate exercițiile cu
+   rescriere: alegere multiplă Chakobsa → sens, sens tastat, cuvânt din
+   frază, traducere liberă de un cuvânt. La fel, textul EN/RO al
+   categoriei unui nume propriu, al sensului concret al unei forme și al
+   traducerii oficiale acceptă variantele mecanice ale aceluiași text:
+   fără paranteze/nota dintre acolade, fără ghilimele, o alternativă din
+   „he/she”, fără articol. Scrierea Chakobsa rămâne strictă, literă cu
+   literă, cu variantele atestate din acceptForms/accept. */
+function retypeMeaningEntry(ex){
+  if(!ex)return null;
+  if(ex.meaningEntry)return ex.meaningEntry;
+  if(ex.meaningDir&&ex.entry)return ex.entry;
+  if(ex.type==="mc"&&ex.entry&&ex.optEntries&&!isProper(ex.entry)
+    &&norm(ex.answer)===norm(meaningOption(ex.entry)))return ex.entry;
+  return null;
+}
+function retypeTextVariants(text,allowFirstPart){
+  const out=new Set(),seeds=new Set();
+  const add=s=>{const n=norm(String(s||"").replace(/[.!?…]+$/,""));if(n)out.add(n);};
+  const seed=s=>{s=String(s||"").replace(/\s+/g," ").trim();if(s)seeds.add(s);};
+  const raw=String(text||"");
+  seed(raw);
+  seed(raw.replace(/\([^)]*\)/g," ").replace(/\[[^\]]*\]/g," "));
+  [...seeds].forEach(s=>{seed(s.replace(/[„“”«»]/g," "));seed(s.replace(/['’‘`]/g,""));});
+  const expandSlash=s=>{
+    let combos=[""];
+    s.split(" ").forEach(tok=>{
+      const alts=tok.includes("/")?tok.split("/").filter(Boolean):[tok];
+      const next=[];
+      combos.forEach(c=>alts.forEach(a=>next.push(c?c+" "+a:a)));
+      combos=next.slice(0,32);
+    });
+    return combos;
+  };
+  seeds.forEach(s=>{
+    const forms=[s];
+    /* fiecare parte separată prin virgulă e un sens de sine stătător
+       („many, a lot of”, „good, well-made”): oricare trece rescrierea */
+    if(allowFirstPart)forms.push(...s.split(/[,;]/));
+    forms.forEach(f=>{add(f);expandSlash(f).forEach(v=>{
+      add(v);
+      add(v.replace(/^(the|a|an|un|o|unei|unui)\s+/i,""));
+      add(v.replace(/\btowards\b/gi,"toward"));
+      add(v.replace(/\btoward\b/gi,"towards"));
+    });});
+  });
+  return out;
+}
+function retypeOk(ex,value){
+  const v=norm(String(value||"").replace(/[.!?…]+$/,""));
+  if(!v||!ex||ex.answer==null)return false;
+  const exact=[ex.answer,...(ex.acceptForms||[]),...(ex.accept||[])];
+  if(exact.some(x=>norm(String(x).replace(/[.!?…]+$/,""))===v))return true;
+  const mEntry=retypeMeaningEntry(ex);
+  if(mEntry){
+    return ["en","ro"].some(lang=>inLang(lang,()=>{
+      if(meaningAnswerOk(mEntry,value))return true;
+      const parts=[meaningAnswer(mEntry),meaningOption(mEntry),
+        ...(expandedRestSense(mEntry)?[]:[glossFirst(mEntry)]),
+        ...glossAcceptParts(mEntry),...meaningAcceptList(mEntry)];
+      return parts.some(p=>norm(String(p).replace(/[.!?…]+$/,""))===v)
+        ||retypeTextVariants(meaningOption(mEntry),true).has(v);
+    }));
+  }
+  let textAnswer=null,allowFirst=false;
+  if(ex.entry&&isProper(ex.entry)&&norm(ex.answer)===norm(properCat(ex.entry))){
+    textAnswer=["en","ro"].map(lang=>inLang(lang,()=>properCat(ex.entry)));allowFirst=true;
+  }else if(ex.entry&&ex.formKey&&norm(ex.answer)===norm(formConcreteMeaning(ex.entry,ex.formKey))){
+    textAnswer=["en","ro"].map(lang=>inLang(lang,()=>formConcreteMeaning(ex.entry,ex.formKey)));
+    allowFirst=true;
+    /* sens concret fără cadru („many”, „to hit”, „edge”): echivalentul
+       verificat al glosei trece și el, ca la sensul tastat */
+    const plain=new Set();
+    ["en","ro"].forEach(lang=>inLang(lang,()=>{
+      [glossFirst(ex.entry),baseGlossFirst(ex.entry),meaningAnswer(ex.entry)]
+        .forEach(p=>plain.add(norm(String(p||"").replace(/[.!?…]+$/,""))));
+    }));
+    if(plain.has(norm(String(ex.answer).replace(/[.!?…]+$/,"")))
+      &&["en","ro"].some(lang=>inLang(lang,()=>meaningAnswerOk(ex.entry,value))))return true;
+  }else if((ex.skill==="phrase"&&ex.phraseCk)||(ex.skill==="sentence"&&ex.word)
+      ||(ex.type==="mc"&&ex.serif&&ex.word&&!ex.entry)
+      ||(ex.type==="free"&&(ex.qkey||"").startsWith("free|ck2en"))){
+    textAnswer=[ex.answer,...(ex.accept||[])];allowFirst=true;
+  }
+  return !!textAnswer&&textAnswer.some(a=>retypeTextVariants(a,allowFirst).has(v));
+}
 function showFeedback(ok,explain,ex,opts){
   opts=opts||{};
   L.answered=true;L.lastFeedbackOk=ok;
@@ -7872,10 +7963,16 @@ function showFeedback(ok,explain,ex,opts){
     :t("Nu chiar. Iată corectarea:","Not quite. Here is the correction:");
   let retypeHTML="";
   if(opts.retype&&ex&&ex.answer!=null&&ex.type!=="match"){
+    const retypeSense=!!retypeMeaningEntry(ex);
     retypeHTML='<span class="retypewrap"><label for="retypein">'+
       t("Rescrie răspunsul corect ca să-l fixezi:","Retype the correct answer to fix it in memory:")+'</label>'+
       '<input id="retypein" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="'+
-      esc(t("Rescrie exact…","Retype it exactly…"))+'"></span>';
+      esc(retypeSense?t("Rescrie sensul corect…","Retype the correct meaning…")
+        :t("Rescrie exact…","Retype it exactly…"))+'">'+
+      (retypeSense?'<span class="retypehint">'+
+        t("Orice formulare cu același sens trece — nu trebuie copiată glosa întreagă.",
+          "Any wording with the same meaning counts — you do not have to copy the whole gloss.")+'</span>':"")+
+      '</span>';
   }
   const nearMiss=!ok&&ex&&nearMissSpelling(ex,userValueOf(ex))
     ?'<span class="contrastbox"><b>'+t("Aproape ca scriere, dar nu exact: ","Close in spelling, but not exact: ")+'</b>'+
@@ -7892,8 +7989,7 @@ function showFeedback(ok,explain,ex,opts){
   if(retypeHTML){
     check.disabled=true;
     const ri=$("#retypein");
-    const accepts=[ex.answer,...(ex.acceptForms||[]),...(ex.accept||[])].map(x=>norm(String(x).replace(/[.!?…]+$/,"")));
-    ri.oninput=()=>{check.disabled=!accepts.includes(norm(ri.value.replace(/[.!?…]+$/,"")));};
+    ri.oninput=()=>{check.disabled=!retypeOk(ex,ri.value);};
     ri.onkeydown=e=>{if(e.key==="Enter"&&!check.disabled)check.click();};
     ri.focus();
   }else{
