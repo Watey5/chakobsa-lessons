@@ -775,8 +775,18 @@ html,body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none}
 .lfoot .inner{align-items:flex-start}
 .lfoot .feedback{flex:1 1 auto;width:100%}
 .lfoot #checkbtn{flex:none;margin-top:2px}
+/* Butonul „?” (nu știu) lângă Verifică, doar la exercițiile tastate:
+   renunțare cinstită, notată exact ca o greșeală. */
+.lactions{display:flex;gap:10px;flex:none;margin-top:2px}
+.lactions #checkbtn{margin-top:0}
+.giveupbtn{width:52px;min-height:52px;flex:none;border-radius:16px;background:var(--card);
+  border:2.5px solid var(--sand-d);color:var(--sand);font-size:25px;font-weight:900;line-height:1;
+  box-shadow:0 4px 0 var(--sand-d);transition:transform .08s,box-shadow .08s}
+.giveupbtn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--sand-d)}
 @media(max-width:560px){.lfoot .inner{flex-direction:column;align-items:stretch}
-  .lfoot #checkbtn{width:100%}}
+  .lfoot #checkbtn{width:100%}
+  .lfoot .lactions{width:100%}
+  .lfoot .lactions #checkbtn{flex:1;width:auto}}
 </style>
 </head>
 <body>
@@ -2908,7 +2918,7 @@ function redrawExercisePreservingState(){
   L.queue.forEach(ex=>{if(ex.relang)ex.relang(ex);});
   const ex=L.queue[L.i];
   const answered=L.answered, ok=L.lastFeedbackOk;
-  const phase=L.phase, promptUsed=L.promptUsed, promptWrong=L.promptWrong;
+  const phase=L.phase, promptUsed=L.promptUsed, promptWrong=L.promptWrong, gaveUp=!!L.gaveUp;
   const retypeEl=$("#retypein");const retypeVal=retypeEl?retypeEl.value:null;
   const selBtn=document.querySelector("#lesson .opt.sel");
   const selIdx=selBtn?+selBtn.dataset.opt:-1;
@@ -2931,7 +2941,7 @@ function redrawExercisePreservingState(){
     L.matchDone=matchDoneForms.length;L.matchErrors=matchErrors;L.matchLeft=null;
   }
   if(selIdx>=0){const b=document.querySelector('[data-opt="'+selIdx+'"]');if(b)b.click();}
-  L.phase=phase;L.promptUsed=promptUsed;L.promptWrong=promptWrong;
+  L.phase=phase;L.promptUsed=promptUsed;L.promptWrong=promptWrong;L.gaveUp=gaveUp;
   if(phase==="prompt"){
     const foot=$("#lfoot");foot.className="lfoot bad";
     $("#feedback").innerHTML='<b>'+t("Nu chiar — încă o încercare.","Not quite — one more try.")+'</b>'+promptHintHTML(ex,promptWrong);
@@ -2946,7 +2956,7 @@ function redrawExercisePreservingState(){
     });
     const ni=$("#typein");if(ni)ni.disabled=true;
     showFeedback(ok,ex.type==="match"?t("Toate perechile sunt corecte.","All the pairs are correct."):ex.explain,ex,
-      {retype:phase==="retype",promptedOk:ok&&promptUsed});
+      {retype:phase==="retype",promptedOk:ok&&promptUsed,gaveUp});
     if(retypeVal!=null){const ri=$("#retypein");if(ri){ri.value=retypeVal;ri.dispatchEvent(new Event("input"));}}
   }
   const nlb=document.querySelector("#lesson .lbody");
@@ -4488,8 +4498,8 @@ function renderReview(){
       t("Nicio greșeală din teste în așteptare. Când greșești un cuvânt într-un test, revine aici până îl nimerești de 3 ori la rând.","No test mistakes waiting. When you miss a word in a test, it comes back here until you get it right 3 times in a row."))+
     '</p><button class="btn sand wide" id="startdrill">'+(drillN?t("Repetă greșelile (","Repeat the mistakes (")+drillN+")":t("Deschide testele","Open the tests"))+'</button></div>';
   h+='<div class="card"><h3 style="margin:0 0 8px">'+t("Cum funcționează","How it works")+'</h3><p class="sub" style="margin:0">'+
-    t("Greșești → primești întâi un indiciu și o a doua încercare, abia apoi corectarea cu contrast și rescrierea ei. Abilitatea revine azi. Corect după indiciu sau prin recunoaștere → revine curând. Corect tastat din prima → stabilitatea crește mult și scadența se îndepărtează (țintă: ~88% șansă de reamintire la revizuire). Material nou se adaugă doar cât backlog-ul de repetare rămâne sub control.",
-      "Miss → you first get a clue and a second try, only then the correction with its contrast and retyping it. The skill returns today. Correct after a clue or by recognition → it returns soon. Correct typed first try → stability grows a lot and the due date moves away (target: ~88% recall chance at review). New material is added only while the review backlog stays under control.")+'</p></div>';
+    t("Greșești → primești întâi un indiciu și o a doua încercare, abia apoi corectarea cu contrast și rescrierea ei. Abilitatea revine azi. Nu știi deloc un răspuns tastat? Butonul „?” de lângă Verifică îți arată răspunsul corect și contează exact ca o greșeală: rescrii corectarea, cuvântul revine mai des, fără XP. Corect după indiciu sau prin recunoaștere → revine curând. Corect tastat din prima → stabilitatea crește mult și scadența se îndepărtează (țintă: ~88% șansă de reamintire la revizuire). Material nou se adaugă doar cât backlog-ul de repetare rămâne sub control.",
+      "Miss → you first get a clue and a second try, only then the correction with its contrast and retyping it. The skill returns today. Don't know a typed answer at all? The “?” button next to Check shows you the correct answer and counts exactly as a mistake: you retype the correction, the word returns more often, no XP. Correct after a clue or by recognition → it returns soon. Correct typed first try → stability grows a lot and the due date moves away (target: ~88% recall chance at review). New material is added only while the review backlog stays under control.")+'</p></div>';
   $("#view").innerHTML=h;
   $("#review5").onclick=()=>startReviewSession(10);
   $("#reviewfull").onclick=()=>startReviewSession(20);
@@ -7473,7 +7483,7 @@ function lessonTop(){
 function drawExercise(){
   lessonResultRender=null;
   if(L.i>=L.queue.length)return finishLesson();
-  const ex=L.queue[L.i];L.answered=false;L.selected=null;L.phase=null;L.promptUsed=false;L.promptWrong=null;
+  const ex=L.queue[L.i];L.answered=false;L.selected=null;L.phase=null;L.promptUsed=false;L.promptWrong=null;L.gaveUp=false;
   let body=(ex.stage?'<span class="stagepill">'+esc(stageLabel(ex))+'</span>':"")+'<h2>'+esc(ex.title)+'</h2>';
   /* cuvântul/fraza-țintă din enunț se poate asculta oricând (e vizibil);
      enunțul în română/engleză al traducerii libere inverse NU se rostește */
@@ -7521,12 +7531,23 @@ function drawExercise(){
     L.bank=[];
   }
   body+=exerciseIpaHintHTML(ex); /* caseta IPA, jos, sub exercițiu */
+  /* Butonul „?” apare doar unde scrii răspunsul (type/free), în ambele
+     direcții de traducere; la variante de ales, potriviri și construcție
+     din piese nu e nevoie de el. */
+  const giveUpHTML=(ex.type==="type"||ex.type==="free")
+    ?'<button class="giveupbtn" id="giveupbtn" type="button" aria-label="'+
+      t("Nu știu — arată-mi răspunsul (contează ca o greșeală)","I don't know — show me the answer (counts as a mistake)")+
+      '" title="'+t("Nu știu — arată-mi răspunsul (contează ca o greșeală)","I don't know — show me the answer (counts as a mistake)")+'">?</button>'
+    :"";
   $("#lesson").innerHTML=lessonTop()+'<div class="lbody">'+body+'</div>'+
     '<div class="lfoot" id="lfoot"><div class="inner"><div class="feedback" id="feedback"></div>'+
-    '<button class="btn" id="checkbtn" disabled>'+t("Verifică","Check")+'</button></div></div>';
+    '<div class="lactions">'+giveUpHTML+
+    '<button class="btn" id="checkbtn" disabled>'+t("Verifică","Check")+'</button></div></div></div>';
   $("#lquit").onclick=()=>endLessonUI();
-  
+
   const check=$("#checkbtn");
+  const giveUpBtn=$("#giveupbtn");
+  if(giveUpBtn)giveUpBtn.onclick=()=>giveUpExercise(ex);
   if(ex.type==="mc"||ex.type==="fill"){
     document.querySelectorAll("[data-opt]").forEach(b=>b.onclick=()=>{
       if(L.answered)return;
@@ -7757,6 +7778,24 @@ function userValueOf(ex){
   if(ex.type==="bank")return (L.bank||[]).map(x=>x.t).join(" ");
   const inp=$("#typein");return inp?inp.value:"";
 }
+/* Butonul „?”: nu știi cuvântul, o spui cinstit în loc să ghicești.
+   Sare peste faza de indiciu și intră direct în verdictul final de
+   greșeală din grade(): răspunsul corect cu explicația, rescrierea lui,
+   cuvântul/abilitatea înregistrat ca greșit (revine mai târziu în
+   sesiune, scadență scurtată), fără XP. Nicio pedeapsă în plus față de
+   o greșeală obișnuită. Indiciul „A clue:/Un indiciu:” rămâne separat:
+   cine vrea încă o încercare greșește întâi și îl primește. */
+function giveUpExercise(ex){
+  if(!L||L.answered)return;
+  L.gaveUp=true;
+  L.promptUsed=true; /* fără faza de indiciu: verdict final, ca la greșeală */
+  if(ex.type==="free"){
+    const inp=$("#typein");
+    ex._freeUser=inp?inp.value:"";
+    ex.explainHTML=freeExplainHTML(ex,ex._freeUser).html;
+  }
+  grade(false,ex);
+}
 function grade(ok,ex){
   if(L.answered)return;
   const user=userValueOf(ex);
@@ -7821,6 +7860,7 @@ function showFeedback(ok,explain,ex,opts){
     ?usageNoteHTML(noteEntry):"";
   const title=ok?(opts.promptedOk?t("Corect după indiciu — data viitoare fără.","Correct after the clue — next time without it.")
       :pick(t(["Corect!","Exact!","Foarte bine!","Da, așa e!"],["Correct!","Exactly!","Very good!","Yes, that's it!"]),1,freshRandom)[0])
+    :(opts.gaveUp||L.gaveUp)?t("Nu-i nimic — iată răspunsul corect:","No problem — here is the correct answer:")
     :t("Nu chiar. Iată corectarea:","Not quite. Here is the correction:");
   let retypeHTML="";
   if(opts.retype&&ex&&ex.answer!=null&&ex.type!=="match"){
@@ -7837,6 +7877,7 @@ function showFeedback(ok,explain,ex,opts){
   $("#feedback").innerHTML='<b>'+title+'</b>'+
     (ex&&ex.explainHTML?ex.explainHTML:'<span>'+esc(explain||"")+'</span>')+
     nearMiss+contrastHTML(ex)+noteHTML+(ok&&L.bonusHTML?L.bonusHTML:"")+retypeHTML;
+  const giveUpBtn=$("#giveupbtn");if(giveUpBtn)giveUpBtn.style.display="none";
   const check=$("#checkbtn");check.style.display="";check.textContent=t("Continuă","Continue");
   check.className="btn"+(ok?"":" sand");
   check.onclick=()=>{L.i++;drawExercise();};
