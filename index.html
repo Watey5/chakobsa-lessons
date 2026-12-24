@@ -974,6 +974,24 @@ function expandedFormGloss(e,lang){
 const glossShort=e=>isProper(e)?properName(e)+" — "+properCat(e):(expandedFormGloss(e,LANG())||(LANG()==="en"?enGloss(e):cleanShortGloss(e.short)));
 const glossFull=e=>LANG()==="en"?e.en:e.rodef;
 const glossFirst=e=>isProper(e)?properName(e):(LANG()==="en"?enFirst(e):roFirst(e));
+/* Sensul real cerut la direcția Chakobsa → sens, pentru intrările care
+   sunt ele însele o formă cu sens propriu după „;” (fadilii: „Thanks!”,
+   nu „1st-person possessive form of fadil”; jaha: „to fear”; sihaya:
+   „given name”). Răspunsul canonic, rescrierea, opțiunile de sens și
+   indiciul de primă literă vin din sensul real, niciodată din explicația
+   gramaticală. Fără sens propriu după „;” (dim, zam: doar precizarea de
+   formă între paranteze), precizarea rămâne sensul cerut. La direcția
+   inversă (sens → Chakobsa) enunțul păstrează glosa completă, ca
+   specificație care deosebește fadilii de fadilii ruk/rush. */
+function expandedRestSense(e,lang){
+  const exp=expandedFormGloss(e,lang||LANG());
+  if(!exp||!exp.includes(";"))return "";
+  const rest=exp.split(";").slice(1).join(";").replace(/\([^)]*\)/g," ")
+    .replace(/\s+/g," ").trim();
+  return rest?rest.split(",")[0].trim():"";
+}
+const meaningAnswer=e=>expandedRestSense(e)||glossFirst(e);
+const meaningOption=e=>expandedRestSense(e)||glossShort(e);
 /* Sensul de bază pentru contextul formelor: la intrările care sunt ele
    însele o formă (dim, jaha…), paradigma e a lemei-țintă (dimi „edge”),
    nu a glosei „accusative singular form of dimi…” */
@@ -1380,10 +1398,23 @@ function meaningSenses(e,lang){
   if(exp)meaningSensesFrom(exp,lang,raw);
   const extra=(MEANING_EXTRA[e.form]||{})[lang]||[];
   extra.forEach(s=>raw.push({sense:s,caus:false,superl:false}));
+  /* Intrările-formă cu sens propriu după „;” (fadilii „Thanks!”, jaha
+     „to fear”, sihaya „given name”): explicația gramaticală („1st-person
+     possessive form of fadil”, „genitive singular”) nu e un sens și nu
+     se acceptă ca răspuns la „scrie sensul” — altfel răspunsul ar veni
+     din gramatică, nu din sens (cazul fadilii). Fără sens propriu
+     (dim, zam), precizarea de formă rămâne sensul cerut și se păstrează. */
+  const specDrop=new Set();
+  if(exp&&expandedRestSense(e,lang)){
+    const spec=exp.split(";")[0].trim();
+    specDrop.add(norm(spec));
+    specDrop.add(norm(spec.split(/\s+form of\s+|\s+a lui\s+/i)[0].trim()));
+  }
   const hasBase=raw.some(x=>!x.caus&&!x.superl);
   const seen=new Set(),out=[];
   raw.forEach(x=>{
     if(hasBase&&(x.caus||x.superl))return;
+    if(specDrop.has(norm(x.sense)))return;
     const k=meaningCanon(x.sense,lang).join(" ");
     if(!k||seen.has(k))return;seen.add(k);out.push(x.sense);
   });
@@ -1471,10 +1502,11 @@ function familyKin(e,excludeGlosses,meaningDir){
   const ex=new Set((excludeGlosses||[]).map(norm)),mine=glossTokens(e);
   const mineCanon=new Set(meaningSenses(e,LANG()).flatMap(s=>meaningCanon(s,LANG())));
   const kin=ENTRIES.filter(x=>x.root===e.root&&x.form!==e.form&&!isProper(x)&&gateOk(x)
-    &&norm(glossShort(x))!==norm(glossShort(e))&&!ex.has(norm(glossShort(x)))
+    &&norm(glossShort(x))!==norm(glossShort(e))
+    &&!ex.has(norm(glossShort(x)))&&!ex.has(norm(meaningOption(x)))
     &&!norm(glossShort(x)).split(" ").includes(norm(e.form))
     &&![...glossTokens(x)].some(w=>mine.has(w))
-    &&!meaningCanon(glossShort(x),LANG()).some(w=>mineCanon.has(w))
+    &&!meaningCanon(meaningOption(x),LANG()).some(w=>mineCanon.has(w))
     /* la direcția sens → formă, ruda nu trebuie să conțină forma cerută
        în scrierea ei (belala ar da bela), nici invers */
     &&(meaningDir||(!norm(x.form).includes(norm(e.form))&&!norm(e.form).includes(norm(x.form)))));
@@ -1588,9 +1620,19 @@ function usageClue(e,excludeGlosses){
   return "";
 }
 function meaningFirstLetter(e){
-  const toks=norm(glossFirst(e)).split(" ").filter(w=>
-    !["to","a","fi","se","the"].includes(w));
-  return toks.length?toks[0][0]:"";
+  /* Prima literă a sensului real cerut (meaningAnswer), nu a explicației
+     gramaticale: fadilii → „t” (Thanks) / „m” (Mulțumesc), niciodată
+     „1” de la „1st-person…”. Cuvintele de umplutură se sar doar dacă mai
+     rămâne un cuvânt de conținut („to be firm” → f, „o sută” → s;
+     dar „O” singur rămâne o). */
+  const skip=new Set(["to","be","a","an","the","fi","se","cel","cea","o","in","on","at"]);
+  const toks=norm(meaningAnswer(e)).split(/[\s-]+/).filter(Boolean);
+  for(let i=0;i<toks.length;i++){
+    if(/^[0-9]/.test(toks[i]))continue;
+    if(skip.has(toks[i])&&i<toks.length-1)continue;
+    return toks[i][0];
+  }
+  return "";
 }
 /* Rândul de ajutor de sub enunț: parte de vorbire + rudă cunoscută cu
    sensul ei, sau context; prima literă/lungimea doar când e cerută și
@@ -1600,7 +1642,7 @@ function vocabHintHTML(e,opts){
   const tier=hintTier();
   const kin=(tier<=2||opts.amb)?familyKin(e,opts.excludeGlosses,opts.meaningDir):null;
   const parts=[esc(posName(e.pos))];
-  if(kin)parts.push(esc(t("familie: ","family: ")+kin.form+" „"+glossShort(kin)+"”"));
+  if(kin)parts.push(esc(t("familie: ","family: ")+kin.form+" „"+meaningOption(kin)+"”"));
   else if(e.pos!=="prop. n.")parts.push(esc(posContext(e)));
   /* La început de drum, domeniul semantic ajută memoria fără să dea
      răspunsul; de la tier 2 în sus dispare din enunț. */
@@ -1631,7 +1673,7 @@ function vocabPromptHint(e,meaningDir,excludeGlosses){
   let hint=cap(posContext(e))+". ";
   if(field)hint+=t("Imaginează-ți domeniul: ","Picture the area of ")+esc(field)+". ";
   if(kin&&(tier<=2||tier===3))hint+=t("Din aceeași familie: ","Same family: ")+
-    "<b>"+esc(kin.form)+"</b> „"+esc(glossShort(kin))+"”. ";
+    "<b>"+esc(kin.form)+"</b> „"+esc(meaningOption(kin))+"”. ";
   if(tier<=2){
     const usage=usageClue(e,excludeGlosses);
     if(usage)hint+=t("Notă: ","Note: ")+esc(usage)+". ";
@@ -2311,7 +2353,7 @@ function safeIpaRow(r,prot){
       &&!prot.has(norm(e.form))&&!segmentClashes(enFirst(e),prot)&&!segmentClashes(roFirst(e),prot));
     if(cand){
       out[1]=cand.form;out[2]=cand.ipa;
-      out[3]=inLang("ro",()=>glossFirst(cand));out[4]=inLang("en",()=>glossFirst(cand));
+      out[3]=inLang("ro",()=>meaningAnswer(cand));out[4]=inLang("en",()=>meaningAnswer(cand));
       const approx=syllableRespellings(cand.ipa).join("-");
       out[7]=approx;out[8]=approx;out[9]=0;
     }
@@ -2613,6 +2655,7 @@ function exerciseProtectedTokens(ex){
     if(paradigm)paradigm[1].forEach(v=>{if(validForm(v))addText(v);});
     ["en","ro"].forEach(lang=>{
       addText(inLang(lang,()=>glossShort(e)));
+      addText(inLang(lang,()=>meaningAnswer(e)));
       addText(lang==="en"?enFirst(e):roFirst(e));
     });
   };
@@ -2666,7 +2709,7 @@ function safePickEntry(forms,pos,prot){
 }
 function fallbackTermExample(k,prot){
   const q=x=>t("„","“")+x+t("”","”");
-  const exEntry=e=>e?e.form+" "+q(glossFirst(e)):"";
+  const exEntry=e=>e?e.form+" "+q(meaningAnswer(e)):"";
   const verb=safePickEntry(["heshya","jila","leda","chuka","mara","omaakatha","bela"],"v.",prot);
   const noun=safePickEntry(["reshim","belik","shadaut","fadil","ishi","belil"],"n.",prot);
   const adj=safePickEntry(["reshii","jedhii","afii","cheshii","lehii"],"adj.",prot);
@@ -4078,9 +4121,12 @@ function renderPath(){
   }
   const nf=nextFamily(), dueN=dueSkillCount();
   const masteredN=FORM_FAMILIES.filter(f=>{const m=familyMastery(f);return m&&m.status==="mastered";}).length;
-  if(dueN>=5){
+  /* Un singur buton de repetare pe ecranul principal, de la prima
+     abilitate scadentă: înainte erau două (verde „Due review first” +
+     galben „Review the due skills” în card) pentru aceeași sesiune. */
+  if(dueN>=1){
     h+='<button class="btn wide" id="reviewfirst" style="margin-bottom:10px">'+
-      t("Întâi repetarea scadentă: ","Due review first: ")+dueN+" "+t("abilități · sesiune de 5 minute","skills · 5-minute session")+'</button>';
+      t("Repetă abilitățile scadente: ","Review the due skills: ")+dueN+" "+t("abilități · sesiune de 5 minute","skills · 5-minute session")+'</button>';
   }
   h+='<div class="card" style="margin-bottom:10px"><p class="sub" style="margin:0">'+
     (nf?t("Urmează să deblochezi: ","Next unlock ahead: ")+'<b style="color:var(--ink)">'+esc(familyTitle(nf))+'</b> · '+
@@ -4097,7 +4143,7 @@ function renderPath(){
     '</span>'+
     (dueN>=50?'<span style="display:block;margin-top:8px;color:var(--spice)"><b>'+
       t("Backlog de repetare mare — materialul nou e pe pauză până scade sub 50 de abilități scadente.","Large review backlog — new material is paused until due skills drop below 50.")+'</b></span>':"")+
-    '</p>'+(dueN?'<div style="height:10px"></div><button class="btn sand wide" id="duebtn">'+t("Repetă abilitățile scadente","Review the due skills")+'</button>':"")+'</div>';
+    '</p></div>';
   h+='<button class="btn sand wide" id="testbtn" style="margin-bottom:6px">'+t("Testează-te la nivelul tău · întrebări noi de fiecare dată","Test yourself at your level · new questions every time")+'</button>';
   h+='<div class="road"><div class="roadwide" aria-hidden="true"></div>';
   UNITS.forEach(u=>{
@@ -4154,7 +4200,6 @@ function renderPath(){
   });
   const cb=$("#continuebtn"); if(cb)cb.onclick=()=>pendingStudy?openStudy(pendingStudy,true):openLessonIntro(cur);
   const tb=$("#testbtn"); if(tb)tb.onclick=()=>{view="tests";render();window.scrollTo(0,0);};
-  const db=$("#duebtn"); if(db)db.onclick=()=>startReviewSession(10);
   const rf=$("#reviewfirst"); if(rf)rf.onclick=()=>startReviewSession(10);
   placeNodesOnPath();
   watchRoad();
@@ -5036,12 +5081,28 @@ function fullSenses(e,lang){
     .map(x=>norm(x.replace(/\([^)]*\)/g," "))).filter(x=>x.length>=2&&!stop.has(x)));
   _senseCache.set(key,out);return out;
 }
-const glossClash=(a,b)=>["en","ro"].some(lang=>inLang(lang,()=>{
-  if(glossShort(a)===glossShort(b)||norm(glossFirst(a))===norm(glossFirst(b)))return true;
-  const sa=fullSenses(a,lang),sb=fullSenses(b,lang);
-  return sa.has(norm(glossShort(b)))||sa.has(norm(glossFirst(b)))
-      ||sb.has(norm(glossShort(a)))||sb.has(norm(glossFirst(a)));
-}));
+/* Sensul real canonic intră și el în gardă: fadilii „Thanks!” nu poate
+   sta ca opțiune lângă fadilii ruk „thank you” (thanks → thank you în
+   forma canonică), nici jaha „to fear” lângă jahi „fear”. */
+const _clashCache=new Map();
+const glossClash=(a,b)=>{
+  const key=a.form<b.form?a.form+"|"+b.form:b.form+"|"+a.form;
+  if(_clashCache.has(key))return _clashCache.get(key);
+  const out=["en","ro"].some(lang=>inLang(lang,()=>{
+    if(glossShort(a)===glossShort(b)||norm(glossFirst(a))===norm(glossFirst(b)))return true;
+    const ansA=meaningAnswer(a),ansB=meaningAnswer(b);
+    if(norm(ansA)===norm(ansB))return true;
+    const canonA=meaningCanon(ansA,lang).join(" "),canonB=meaningCanon(ansB,lang).join(" ");
+    if(canonA&&canonA===canonB)return true;
+    const sa=fullSenses(a,lang),sb=fullSenses(b,lang);
+    if(sa.has(norm(glossShort(b)))||sa.has(norm(glossFirst(b)))||sa.has(norm(ansB))
+      ||sb.has(norm(glossShort(a)))||sb.has(norm(glossFirst(a)))||sb.has(norm(ansA)))return true;
+    for(const s of sa)if(canonB&&meaningCanon(s,lang).join(" ")===canonB)return true;
+    for(const s of sb)if(canonA&&meaningCanon(s,lang).join(" ")===canonA)return true;
+    return false;
+  }));
+  _clashCache.set(key,out);return out;
+};
 function distractorEntries(entry,n,r,field){
   const val=e=>typeof field==="function"?field(e):e[field];
   const pool=ENTRIES.filter(e=>e.form!==entry.form&&gateOk(e)&&val(e)&&val(e)!==val(entry)&&!glossClash(e,entry)
@@ -5124,12 +5185,12 @@ function properExercise(entry,r,dir){
 function mcExercise(entry,r,dir){
   if(isProper(entry))return properExercise(entry,r,dir);
   if(dir==="ck2ro"){
-    const optEntries=shuffle([entry,...distractorEntries(entry,3,r,glossShort)],r);
+    const optEntries=shuffle([entry,...distractorEntries(entry,3,r,meaningOption)],r);
     const ex={type:"mc",word:entry.form,entry,optEntries};
     ex.relang=o=>{
       o.title=t("Ce înseamnă?","What does it mean?");
-      o.sub=vocabHintHTML(entry,{excludeGlosses:optEntries.map(glossShort),meaningDir:true});
-      o.options=optEntries.map(glossShort);o.answer=glossShort(entry);
+      o.sub=vocabHintHTML(entry,{excludeGlosses:optEntries.map(meaningOption),meaningDir:true});
+      o.options=optEntries.map(meaningOption);o.answer=meaningOption(entry);
       o.explain=withFormOfContext(entry.form+ipaTxt(entry)+" = "+glossFull(entry),entry);
     };
     ex.relang(ex);return ex;
@@ -5160,9 +5221,9 @@ function validExercise(ex){
   }
   if(ex.type==="match"){
     if(!ex.pairs||ex.pairs.length<2||ex.pairs.some(isProper))return false;
-    const gl=ex.pairs.map(e=>norm(glossShort(e)));
+    const gl=ex.pairs.map(e=>norm(meaningOption(e)));
     if(new Set(gl).size!==gl.length)return false;
-    if(ex.pairs.some(e=>norm(glossShort(e))===norm(e.form)))return false;
+    if(ex.pairs.some(e=>norm(meaningOption(e))===norm(e.form)))return false;
   }
   if(ex.type==="type"||ex.type==="free"){
     if(!validForm(String(ex.answer).replace(/\.$/,"")))return false;
@@ -5695,9 +5756,13 @@ function typedMeaningExercise(e){
   const ex={type:"type",skill:"vocab",entry:e,meaningDir:true,
     qkey:"typemean|"+e.form+"|"+LANG()};
   ex.relang=o=>{
-    /* răspunsul urmează limba curentă și la toggle RO/EN */
-    o.answer=glossFirst(e);
-    o.acceptForms=[...new Set([glossFirst(e),...meaningAcceptList(e)].filter(Boolean))];
+    /* răspunsul urmează limba curentă și la toggle RO/EN; canonic e
+       sensul real (meaningAnswer). Explicația de formă (glossFirst la
+       fadilii/jaha/sihaya) NU se acceptă ca sens și nu poate trece
+       rescrierea: se rescrie sensul real, nu gramatica. */
+    o.answer=meaningAnswer(e);
+    o.acceptForms=[...new Set([meaningAnswer(e),
+      ...(expandedRestSense(e)?[]:[glossFirst(e)]),...meaningAcceptList(e)].filter(Boolean))];
     o.title=t("Scrie sensul în română","Write the meaning in English");
     o.word=e.form;o.sub=vocabHintHTML(e,{meaningDir:true});
     o.explain=withFormOfContext(e.form+ipaTxt(e)+" = "+glossFull(e),e);
@@ -6305,8 +6370,16 @@ function withFormContext(explain,e,key,val){
 function withFormOfContext(explain,e){
   const expanded=expandedFormGloss(e,LANG());
   if(!expanded)return explain;
-  /* mențiunea exactă a formei cerute + contextul ei, într-o singură linie
-     desfăcută, în locul abrevierii din definiție („1s poss”) */
+  /* Sensul real întâi, apoi mențiunea exactă a formei, desfăcută în
+     cuvinte întregi în locul abrevierii din definiție („1s poss”):
+     „fadilii = (informal) Thanks! 1st-person possessive form of
+     fadil “peace”.” Fără sens propriu (dim, zam), rămâne precizarea. */
+  if(expandedRestSense(e)){
+    const parts=expanded.split(";");
+    const rest=parts.slice(1).join(";").trim(),spec=parts[0].trim();
+    return e.form+ipaTxt(e)+" = "+rest+(/[.!?]$/.test(rest)?"":".")+" "+
+      spec.charAt(0).toUpperCase()+spec.slice(1)+".";
+  }
   return e.form+ipaTxt(e)+" = "+expanded+(/[.!?]$/.test(expanded)?"":".");
 }
 function formMeaning(e,key){
@@ -6832,24 +6905,27 @@ function phraseWordExercise(p,r){
   /* cuvântul al cărui sens e deja scris în traducerea oficială din
      enunț nu se întreabă: ar fi copiere, nu înțelegere */
   const enToks=new Set(norm(p.en).split(" "));
-  const clean=withEntry.filter(x=>gateOk(x.e)).filter(x=>{const g=norm(inLang("en",()=>glossFirst(x.e))).replace(/^to /,"");
-    if(g&&!enToks.has(g.split(" ")[0]))return true;
-    return false;})
+  const clean=withEntry.filter(x=>gateOk(x.e)).filter(x=>{
+    /* sensul real, în forma canonică (thanks → thank you): dacă e deja
+       în traducerea oficială arătată, întrebarea ar fi copiere */
+    const canon=meaningCanon(inLang("en",()=>meaningAnswer(x.e)),"en")
+      .filter(w=>!["to","be","a","an","the"].includes(w));
+    return canon.length&&!canon.some(w=>enToks.has(w));})
     /* răspunsul scris în titlu (ker „word” în „what does the underlined
        word mean?”) nu se întreabă, în nicio limbă */
-    .filter(x=>!["en","ro"].some(lang=>{const g=norm(inLang(lang,()=>glossShort(x.e)));
+    .filter(x=>!["en","ro"].some(lang=>{const g=norm(inLang(lang,()=>meaningOption(x.e)));
       return g&&!g.includes(" ")&&["fraze","reale","cuvant","subliniat","inseamna",
         "real","phrases","word","underlined","mean"].includes(g);}));
   if(!clean.length)return null;
   const x=pick(clean,1,r)[0];
-  const optEntries=shuffle([x.e,...distractorEntries(x.e,3,r,glossShort)],r);
+  const optEntries=shuffle([x.e,...distractorEntries(x.e,3,r,meaningOption)],r);
   const shown=toks.map((t,i)=>i===x.i?'<span class="blank">'+esc(cleanToken(t))+'</span>':esc(t)).join(" ");
   const ex={type:"mc",skill:"phrase",shown,entry:x.e,optEntries,phraseCk:p.ck,qkey:"phword|"+p.ck+"|"+x.i};
   ex.relang=o=>{
     o.title=t("Fraze reale · cuvânt cu cuvânt: ce înseamnă cuvântul subliniat?","Real phrases · word by word: what does the underlined word mean?");
     o.sub=pairStartHTML(t("Fraza oficială (EN): ","Official phrase: "),t("„","“")+p.en+t("”","”"));
-    o.options=optEntries.map(glossShort);o.answer=glossShort(x.e);
-    o.explain=cleanToken(x.t)+t(" vine de la\u00a0"," comes from\u00a0")+x.e.form+ipaTxt(x.e)+" = "+glossFull(x.e)+pairStartTxt(t(". Fraza întreagă: ",". The whole phrase: "),p.ck)+" — "+p.en;
+    o.options=optEntries.map(meaningOption);o.answer=meaningOption(x.e);
+    o.explain=cleanToken(x.t)+t(" vine de la\u00a0"," comes from\u00a0")+withFormOfContext(x.e.form+ipaTxt(x.e)+" = "+glossFull(x.e),x.e)+pairStartTxt(t(". Fraza întreagă: ",". The whole phrase: "),p.ck)+" — "+p.en;
   };
   ex.relang(ex);return ex;
 }
@@ -6866,7 +6942,7 @@ function phraseWholeExercise(p,r){
     entry:tokenEntry(phraseTokens(p.ck)[0])||undefined,qkey:"phwhole|"+p.ck};
   ex.relang=o=>{
     const gloss=phraseTokens(p.ck).map(tok=>{const e=tokenEntry(tok);
-      return e?cleanToken(tok)+" → "+e.form+ipaTxt(e)+" „"+glossFirst(e)+"”":cleanToken(tok)+t(" → fără intrare separată în dicționar"," → no separate dictionary entry");}).join("; ");
+      return e?cleanToken(tok)+" → "+e.form+ipaTxt(e)+" „"+meaningAnswer(e)+"”":cleanToken(tok)+t(" → fără intrare separată în dicționar"," → no separate dictionary entry");}).join("; ");
     o.title=t("Fraze reale · tradu fraza întreagă (traducerea oficială, în engleză)","Real phrases · translate the whole phrase");
     o.sub=t("Traducere oficială din dialog","Official translation from the dialogue");
     o.explain=p.ck+" — "+p.en+pairStartTxt(t(". Cuvânt cu cuvânt: ",". Word by word: "),gloss)+".";
@@ -6994,8 +7070,10 @@ function freeExercise(pool,tier,r,avoid,dir){
       explain=sentence.ck+" = "+target+" "+noteOf(sentence)+" "+t("Cuvinte:\u00a0","Words:\u00a0")+sentence.entries.map(e=>e.form+ipaTxt(e)+" „"+glossShort(e)+"”").join("; ")+".";
     }else{
       const e=wordEntry;
-      if(dir==="ck2en"){prompt=e.form+ipaTxt(e);answer=glossFirst(e);
-        accept=[...new Set([glossFirst(e),...meaningAcceptList(e)])];}
+      if(dir==="ck2en"){prompt=e.form+ipaTxt(e);answer=meaningAnswer(e);
+        /* ca la typedMeaningExercise: explicația de formă nu e sens */
+        accept=[...new Set([meaningAnswer(e),
+          ...(expandedRestSense(e)?[]:[glossFirst(e)]),...meaningAcceptList(e)])];}
       else{prompt=glossShort(e);answer=e.form;accept=[e.form,...sameGlossForms(e)];}
       explain=withFormOfContext(e.form+ipaTxt(e)+" = "+glossFull(e)+".",e);
     }
@@ -7026,12 +7104,12 @@ function vocabEnExercise(pool,r,avoid,dir){
     return ex;
   }
   if(dir==="ck2en"){
-    const optEntries=shuffle([e,...distractorEntries(e,3,r,glossShort)],r);
+    const optEntries=shuffle([e,...distractorEntries(e,3,r,meaningOption)],r);
     const ex={type:"mc",skill:"vocab",word:e.form,entry:e,optEntries,qkey:"voc|"+e.form+"|ck2"+LANG()};
     ex.relang=o=>{
       o.title=t("Ce înseamnă în română?","What does it mean in English?");
       o.sub=pairsHTML([esc(posName(e.pos))]);
-      o.options=optEntries.map(glossShort);o.answer=glossShort(e);
+      o.options=optEntries.map(meaningOption);o.answer=meaningOption(e);
       o.explain=withFormOfContext(e.form+ipaTxt(e)+" = "+glossFull(e),e);
     };
     ex.relang(ex);return ex;
@@ -7434,7 +7512,7 @@ function drawExercise(){
     const left=ex._matchOrder.left,right=ex._matchOrder.right;
     body+='<div class="matchgrid"><div class="matchcol">'+
       left.map(e=>'<button class="mitem" data-left="'+esc(e.form)+'" data-say="'+esc(e.form)+'" data-say-ipa="'+esc(e.ipa||"")+'" data-say-locked="1"><span class="say">'+esc(e.form)+ipaHTML(e)+'</span></button>').join("")+'</div>'+
-      '<div class="matchcol">'+right.map(e=>'<button class="mitem" data-right="'+esc(e.form)+'">'+esc(glossShort(e))+'</button>').join("")+'</div></div>';
+      '<div class="matchcol">'+right.map(e=>'<button class="mitem" data-right="'+esc(e.form)+'">'+esc(meaningOption(e))+'</button>').join("")+'</div></div>';
     L.matchLeft=null;L.matchDone=0;L.matchErrors=0;
   }
   else if(ex.type==="bank"){
@@ -7558,13 +7636,13 @@ function bonusContentHTML(ex){
     const kin=ENTRIES.filter(x=>x.root===e.root&&x.form!==e.form&&!isProper(x)&&gateOk(x)).slice(0,3);
     if(kin.length)return head+'<span style="display:block">'+
       t("Familia de cuvinte: ","The word family: ")+
-      [e,...kin].map(x=>esc(x.form)+' „'+esc(glossShort(x))+'”').join(" · ")+'</span>';
+      [e,...kin].map(x=>esc(x.form)+' „'+esc(meaningOption(x))+'”').join(" · ")+'</span>';
   }
   const pool=learnedPool().entries;
   const ph=pickPhrases(pool,Math.max(1,levelTier()),freshRandom,null,1)[0];
   if(!ph)return "";
   const gloss=phraseTokens(ph.ck).map(tok=>{const en2=tokenEntry(tok);
-    return en2?cleanToken(tok)+" → "+en2.form+" „"+glossFirst(en2)+"”":null;}).filter(Boolean).join("; ");
+    return en2?cleanToken(tok)+" → "+en2.form+" „"+meaningAnswer(en2)+"”":null;}).filter(Boolean).join("; ");
   return head+'<span style="display:block"><i>'+esc(ph.ck)+'</i> — '+esc(ph.en)+
     (gloss?'<span style="display:block">'+esc(gloss)+'</span>':"")+'</span>';
 }
@@ -7659,7 +7737,7 @@ function contrastHTML(ex){
   if(ex.entry&&ex.entry.root){
     const kin=ENTRIES.filter(x=>x.root===ex.entry.root&&x.form!==ex.entry.form&&!isProper(x)&&gateOk(x))[0];
     if(kin)return '<span class="contrastbox"><b>'+t("Familia de cuvinte: ","Word family: ")+'</b> '+
-      esc(ex.entry.form)+" „"+esc(glossShort(ex.entry))+"” · "+esc(kin.form)+" „"+esc(glossShort(kin))+"”</span>";
+      esc(ex.entry.form)+" „"+esc(meaningOption(ex.entry))+"” · "+esc(kin.form)+" „"+esc(meaningOption(kin))+"”</span>";
   }
   return "";
 }
@@ -7717,7 +7795,7 @@ function grade(ok,ex){
     L.requeued[ex.entry.form+L.i]=1;
     const retry=Object.assign({},ex,{retry:true});
     delete retry._matchOrder;
-    if(retry.optEntries){retry.optEntries=shuffle(retry.optEntries,freshRandom);retry.options=retry.optEntries.map(glossShort);}
+    if(retry.optEntries){retry.optEntries=shuffle(retry.optEntries,freshRandom);if(retry.relang)retry.relang(retry);else retry.options=retry.optEntries.map(meaningOption);}
     else if(retry.options)retry.options=shuffle(retry.options,freshRandom);
     if(retry.tiles)retry.tiles=shuffle(retry.tiles,freshRandom);
     L.queue.push(retry);
