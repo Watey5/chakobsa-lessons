@@ -276,6 +276,10 @@ summary{cursor:pointer;font-weight:900;color:var(--sand);padding:10px 0;min-heig
 .testgrid{display:grid;gap:14px}
 @media(min-width:640px){.testgrid{grid-template-columns:1fr 1fr}}
 .testcard{background:var(--card);border:2px solid var(--line);border-radius:var(--r);padding:18px;display:flex;flex-direction:column;gap:8px}
+/* La întoarcerea dintr-un test, blocul testului făcut e evidențiat discret o clipă */
+.returnflash{animation:returnflash 1.6s ease;border-radius:var(--r)}
+@keyframes returnflash{0%,55%{box-shadow:0 0 0 3px var(--sand)}100%{box-shadow:0 0 0 0 transparent}}
+@media(prefers-reduced-motion:reduce){.returnflash{animation:none;box-shadow:0 0 0 3px var(--sand)}}
 .testcard h3{margin:0;font-size:18px;line-height:1.25}
 .testcard p{margin:0;color:var(--mut);font-weight:600;font-size:14.5px;flex:1}
 .testcard .meta{font-size:13px;font-weight:800;color:var(--dim)}
@@ -4270,7 +4274,7 @@ function renderPath(){
         '<span class="nodelabel">'+(l.kind==="grammar"?'<span class="theorytag">'+t("Modul de forme","Form module")+'</span>':"")+esc(lessonTitle(l))+'</span></div>';
     });
     const cp=S.checkpoints[u.id], cpReady=unitAllDone(u)||S.unlockAll, cpDone=checkpointPassed(u);
-    h+='<div class="nodewrap">'+(cpReady&&!cpDone?'<span class="starttag">Checkpoint</span>':"")+
+    h+='<div class="nodewrap" id="cp-node-'+u.id+'">'+(cpReady&&!cpDone?'<span class="starttag">Checkpoint</span>':"")+
       '<button class="node checkpoint'+(cpDone?" done":cpReady?"":" locked")+(cpReady&&!cpDone?" current":"")+'" data-checkpoint="'+u.id+'" '+
       'style="background:'+u.color+'" aria-label="Checkpoint '+esc(unitTitle(u))+(cpDone?t(" (trecut)"," (passed)"):cpReady?"":t(" (blocat)"," (locked)"))+'">'+
       ic(cpDone?"check":cpReady?"target":"lock")+'</button>'+
@@ -4583,7 +4587,7 @@ function renderReview(){
       }).join("")+'</div>';
   }
   const drillN=Object.keys(S.drill).length;
-  h+='<div class="card"><h3 style="margin:0 0 8px">'+t("Repetare inteligentă a greșelilor","Smart repetition of mistakes")+'</h3><p class="sub" style="margin:0 0 14px">'+
+  h+='<div class="card" id="review-drill"><h3 style="margin:0 0 8px">'+t("Repetare inteligentă a greșelilor","Smart repetition of mistakes")+'</h3><p class="sub" style="margin:0 0 14px">'+
     (drillN?'<span class="pair">'+drillN+' '+t("cuvinte greșite","words missed")+'</span> '+t("în teste așteaptă 3 răspunsuri corecte la rând ca să iasă de pe listă. Le exersezi tastat și în variante noi, nu aceeași întrebare.","in tests are waiting for 3 correct answers in a row to leave the list. You practise them typed and in new variants, not the same question."):
       t("Nicio greșeală din teste în așteptare. Când greșești un cuvânt într-un test, revine aici până îl nimerești de 3 ori la rând.","No test mistakes waiting. When you miss a word in a test, it comes back here until you get it right 3 times in a row."))+
     '</p><button class="btn sand wide" id="startdrill">'+(drillN?t("Repetă greșelile (","Repeat the mistakes (")+drillN+")":t("Deschide testele","Open the tests"))+'</button></div>';
@@ -7454,6 +7458,18 @@ function startTest(kind,unit){
   S.lastSig[key]=sig;
   S.lastTargets[key]=exercises.map(e=>e.entry?e.entry.form:e.answer).filter(Boolean);
   save();closeSheet();
+  /* blocul la care te întorci cu Înapoi = blocul ales, de unde l-ai pornit:
+     checkpoint-ul de pe traseu sau din Teste, drill-ul din Repetare,
+     celelalte teste din Teste. Repetarea aceluiași test din ecranul de
+     rezultat păstrează blocul inițial; drill-ul pornit din rezultat merge
+     la cardul lui din Teste. */
+  const chained=!!(L&&L.atResult);
+  if(!(chained&&kind!=="drill"&&testReturn))
+    testReturn=kind==="checkpoint"&&unit
+      ?(view==="path"?{view:"path",id:"cp-node-"+unit.id}:{view:"tests",id:"cp-row-"+unit.id})
+      :(kind==="drill"&&view==="review"&&!chained)?{view:"review",id:"review-drill"}
+      :(view==="path"&&!chained)?{view:"path",id:"testbtn"}
+      :{view:"tests",id:"test-card-"+kind};
   const title=kind==="checkpoint"&&unit?"Checkpoint · "+unitShort(unit):testTitle(kind);
   startLesson({id:"test-"+key+"-"+Date.now(),title,kind:"test",test:true,testKind:kind,unit:unit||{color:"#e8b34b",title:t("Teste","Tests")},
     exercises,passMark:kind==="checkpoint"?70:null});
@@ -7693,7 +7709,7 @@ function renderThemes(){
     const ready=themeReady(def,presented);
     const words=Math.min(6,presented.length);
     const hist=S.tests["theme-"+def.id];
-    h+='<div class="testcard"><h3>'+esc(t(def.ro,def.en))+'</h3><p>'+esc(t(def.descRo,def.descEn))+'</p>'+
+    h+='<div class="testcard" id="theme-card-'+def.id+'"><h3>'+esc(t(def.ro,def.en))+'</h3><p>'+esc(t(def.descRo,def.descEn))+'</p>'+
       '<div class="meta">'+pairsHTML([
         '<span class="pair">'+presented.length+' '+t("din","of")+' '+total.length+' '+t("cuvinte prezentate","words presented")+'</span>',
         ready?'<span class="pair">'+t("sesiune de ","session of ")+words+' '+t("cuvinte · ambele direcții","words · both directions")+'</span>'
@@ -7758,6 +7774,7 @@ function startThemeTest(id){
   }
   exercises.presentedForms=[...known];exercises.presentedPhrases=[...phrases];
   S.lastTargets["theme-"+id]=words.map(e=>e.form);save();
+  testReturn={view:"themes",id:"theme-card-"+id};
   closeSheet();
   startLesson({id:"theme-"+id+"-"+Date.now(),
     title:t("Test pe teme · ","Theme test · ")+themeTitle(id),
@@ -7771,7 +7788,7 @@ function renderTests(){
   let h='<h2 class="sec">'+t("Teste","Tests")+'</h2><p class="sub">'+
     t("Verifici ce ai înțeles, nu doar ce ai văzut. Fiecare test se generează din nou la pornire — dacă îl repeți, primești alte întrebări, din același bazin de cuvinte învățate.",
       "You check what you understood, not just what you saw. Every test is generated anew when it starts — if you retake it, you get different questions, from the same pool of learned words.")+'</p>';
-  h+='<div class="levelcard"><h2>'+t("Nivelul tău acum","Your level now")+'</h2><p>'+
+  h+='<div class="levelcard" id="test-card-mixed"><h2>'+t("Nivelul tău acum","Your level now")+'</h2><p>'+
     (cur?t("Ești la <b style=\"color:var(--ink)\">","You are at <b style=\"color:var(--ink)\">")+esc(unitTitle(cur.unit))+"</b>, "+t("lecția „","the lesson “")+esc(lessonTitle(cur))+t("”. ","”. ")
         :t("Ai terminat tot traseul. ","You finished the whole path. "))+
     t("Testele folosesc doar cuvintele și formele parcurse până aici","The tests use only the words and forms covered so far")+
@@ -7788,29 +7805,29 @@ function renderTests(){
   /* mod separat: test pe o singură temă, fără să schimbe repetarea amestecată */
   const themeKnown=new Set(pool.entries.map(e=>e.form));
   const themesReady=THEME_DEFS.filter(def=>themeReady(def,themeEntries(def,themeKnown).presented)).length;
-  h+='<div class="testcard"><h3>'+t("Test pe teme","Theme test")+'</h3><p>'+
+  h+='<div class="testcard" id="test-card-themes"><h3>'+t("Test pe teme","Theme test")+'</h3><p>'+
     t("O sesiune scurtă pe o singură temă — numere, luptă, expresii, corp, deșert… Întâi Chakobsa → sens pentru toate cuvintele, apoi sens → Chakobsa, scris mai ales din memorie. Doar cuvinte deja prezentate în lecții.",
       "A short session on a single theme — numbers, fighting, expressions, the body, the desert… First Chakobsa → meaning for all the words, then meaning → Chakobsa, written mostly from memory. Only words already presented in lessons.")+'</p>'+
     '<div class="meta">'+themesReady+'/'+THEME_DEFS.length+' '+t("teme deschise pentru tine acum","themes open for you now")+'</div>'+
     '<button class="btn sand wide" id="themetestbtn">'+t("Alege tema","Pick a theme")+'</button></div>';
   ["module","phrases","build","forms","free"].forEach(kind=>{
-    h+='<div class="testcard"><h3>'+testTitle(kind)+'</h3><p>'+testDesc(kind)+'</p>'+
+    h+='<div class="testcard" id="test-card-'+kind+'"><h3>'+testTitle(kind)+'</h3><p>'+testDesc(kind)+'</p>'+
       '<div class="meta">'+testMetaLine(kind)+'</div>'+
       '<button class="btn sand wide" data-test="'+kind+'">'+(S.tests[kind]&&S.tests[kind].attempts?t("Test nou","New test"):t("Începe testul","Start the test"))+'</button></div>';
   });
   /* metoda 6: checkpoint-uri */
-  h+='<div class="testcard"><h3>6 · '+t("Checkpoint de unitate","Unit checkpoint")+'</h3><p>'+
+  h+='<div class="testcard" id="test-card-checkpoint"><h3>6 · '+t("Checkpoint de unitate","Unit checkpoint")+'</h3><p>'+
     t("Test de etapă la finalul fiecărei unități: vocabular + conjugări + frază întreagă. Trecerea cu 70% deblochează unitatea următoare; eșecul te trimite la lecțiile slabe. Repetabil, mereu cu întrebări noi.",
       "Unit test at the end of each unit: vocabulary + conjugations + a whole phrase. Passing with 70% unlocks the next unit; failing sends you back to the weak lessons. Retakable, always with new questions.")+'</p>'+
     UNITS.map(u=>{
       const cp=S.checkpoints[u.id], ready=unitAllDone(u)||S.unlockAll;
-      return '<div class="cp-row"><div class="t"><b>'+esc(unitTitle(u))+'</b><span>'+
+      return '<div class="cp-row" id="cp-row-'+u.id+'"><div class="t"><b>'+esc(unitTitle(u))+'</b><span>'+
         (cp&&cp.attempts?pairsHTML([t("Încercări: ","Attempts: ")+cp.attempts,t("cel mai bun: ","best: ")+cp.best+"%"]):ready?t("Gata de test","Ready to test"):t("Termină lecțiile unității ca să-l deschizi","Finish the unit's lessons to open it"))+'</span></div>'+
         (cp&&cp.passed?'<span class="pill pass">'+t("trecut","passed")+'</span>':ready?'<span class="pill now">'+t("deschis","open")+'</span>':'<span class="pill">'+t("blocat","locked")+'</span>')+
         '<button class="btn ghost" data-cp="'+u.id+'" '+(ready?"":"disabled")+' style="padding:10px 14px;font-size:13px">'+(cp&&cp.attempts?t("Test nou","New test"):t("Începe","Start"))+'</button></div>';
     }).join("")+'</div>';
   /* metoda 7: drill */
-  h+='<div class="testcard"><h3>'+testTitle("drill")+'</h3><p>'+testDesc("drill")+'</p>'+
+  h+='<div class="testcard" id="test-card-drill"><h3>'+testTitle("drill")+'</h3><p>'+testDesc("drill")+'</p>'+
     (weak.length?weak.slice(0,8).map(e=>{
       const got=(S.drill[e.form]||{}).got||0;
       return '<div class="cp-row"><div class="t"><b class="pair">'+esc(e.form)+ipaHTML(e)+'</b><span>'+esc(glossShort(e))+'</span></div>'+
@@ -7851,7 +7868,27 @@ function startLesson(lesson){
   document.body.style.overflow="hidden";
   drawExercise();
 }
-function endLessonUI(){ stopSpeaking();ACTIVE_PRESENTED=null;ACTIVE_PHRASES=null;$("#lesson").classList.remove("open");document.body.style.overflow="";L=null;lessonResultRender=null;render(); }
+/* Întoarcerea dintr-un test: la pornire se reține blocul testului ales
+   (tema din lista de teme, cardul din Teste, checkpoint-ul de pe traseu
+   sau din Teste); cu Înapoi ajungi derulat exact la blocul acela, nu
+   undeva la întâmplare în pagină. Blocul e evidențiat discret o clipă. */
+let testReturn=null;
+function scrollToReturnBlock(ret){
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    if(view!==ret.view)return;
+    const el=document.getElementById(ret.id);if(!el)return;
+    const bar=$("#topwrap"),off=(bar?bar.offsetHeight:0)+12;
+    const y=el.getBoundingClientRect().top+window.scrollY-off;
+    window.scrollTo({top:Math.max(0,y),behavior:"auto"});
+    el.classList.add("returnflash");
+    setTimeout(()=>el.classList.remove("returnflash"),1700);
+  }));
+}
+function endLessonUI(){
+  const ret=L&&L.lesson.test?testReturn:null;
+  stopSpeaking();ACTIVE_PRESENTED=null;ACTIVE_PHRASES=null;$("#lesson").classList.remove("open");document.body.style.overflow="";L=null;lessonResultRender=null;render();
+  if(ret&&ret.view===view){testReturn=null;scrollToReturnBlock(ret);}
+}
 function lessonTop(){
   const total=L.exercises.length+Object.keys(L.requeued).length;
   const reviewing=L.reviewIdx!=null;
@@ -8563,7 +8600,7 @@ function finishTest(){
   $("#newtestbtn").onclick=()=>isTheme?startThemeTest(themeId):startTest(kind,isCp?unit:null);
   const ot=$("#otherthemebtn");if(ot)ot.onclick=()=>{view="themes";endLessonUI();};
   const db=$("#drillbtn");if(db)db.onclick=()=>startTest("drill");
-  $("#donebtn").onclick=()=>{view=isCp?"path":isTheme?"themes":"tests";endLessonUI();};
+  $("#donebtn").onclick=()=>{view=testReturn?testReturn.view:isCp?"path":isTheme?"themes":"tests";endLessonUI();};
   };
   L.atResult=true;lessonResultRender=draw;draw();
 }
