@@ -788,6 +788,38 @@ html,body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none}
   .lfoot #checkbtn{width:100%}
   .lfoot .lactions{width:100%}
   .lfoot .lactions #checkbtn{flex:1;width:auto}}
+/* --- navigare înapoi/înainte: pagini + exerciții rezolvate (doar revizualizare) --- */
+#topwrap{position:sticky;top:0;z-index:30}
+#topwrap #stats{position:static}
+#histbar{display:flex;align-items:center;gap:8px;padding:2px 2px 10px;background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(9px);-webkit-backdrop-filter:blur(9px);box-shadow:inset 0 -1px 0 rgba(232,179,75,.16)}
+.histbtn{display:inline-flex;align-items:center;gap:6px;background:var(--card);color:var(--ink);border:2px solid var(--line);
+  border-radius:999px;padding:8px 16px;font-weight:900;font-size:14px;letter-spacing:.03em;min-height:44px;box-shadow:0 3px 0 var(--line)}
+.histbtn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line)}
+.histbtn:disabled{opacity:.35;box-shadow:none;pointer-events:none}
+.histbtn .arr{font-size:17px;line-height:1}
+.lhist{display:flex;align-items:center;gap:8px;padding:6px 18px 2px;max-width:760px;width:100%;margin:0 auto;position:relative;z-index:1}
+.lhist .histlabel{color:var(--mut);font-weight:800;font-size:13.5px;min-width:0}
+@media(max-width:560px){.lhist{padding-left:calc(12px + var(--sal));padding-right:calc(12px + var(--sar))}.histbtn{padding:8px 13px}}
+/* --- mini-lecția de bază din blocul de test pe teme (dropdown) --- */
+.themetoggle{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:var(--card2);color:var(--sand);
+  border:2px solid var(--line);border-radius:14px;padding:11px 14px;font-weight:900;font-size:15px;min-height:48px}
+.themetoggle .chev{margin-left:auto;font-size:18px;line-height:1;transition:transform .2s}
+.themetoggle[aria-expanded="true"] .chev{transform:rotate(180deg)}
+.themelesson{border-top:2px dashed var(--line);padding-top:10px;display:flex;flex-direction:column;gap:4px}
+.themelesson[hidden]{display:none}
+.themelesson .idea{margin:2px 0 8px;color:var(--ink);font-weight:700;font-size:15px;line-height:1.5}
+.themelesson .idea b{color:var(--sand)}
+.themelesson h4{margin:12px 0 4px;font-size:14px;letter-spacing:.05em;text-transform:uppercase;color:var(--teal)}
+.themelesson .note{margin:8px 0 2px;color:var(--dim);font-weight:700;font-size:13px}
+.lessonrow{display:flex;align-items:baseline;gap:10px;padding:7px 0;border-bottom:1.5px solid var(--line)}
+.lessonrow .num{flex:none;width:36px;text-align:right;font-weight:900;color:var(--sand);font-size:16px}
+.lessonrow .w{font-weight:900;font-size:17px}
+.lessonrow .d{margin-left:auto;text-align:right;color:var(--mut);font-weight:700;font-size:14.5px;max-width:55%}
+.newpill{flex:none;border:1.5px solid var(--teal);color:var(--teal);border-radius:999px;padding:1px 8px;font-size:11px;font-weight:900;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.youranswer{display:block;margin-top:8px;font-weight:800}
+.youranswer b{color:var(--sand)}
+.reviewtag{display:inline-block;background:rgba(232,179,75,.16);border:2px solid var(--sand-d);color:var(--sand);
+  border-radius:999px;padding:4px 12px;font-weight:900;font-size:13px;margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -798,7 +830,7 @@ html,body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none}
     <div id="sidenav"></div>
   </aside>
   <main id="main">
-    <div id="stats"></div>
+    <div id="topwrap"><div id="stats"></div><div id="histbar"></div></div>
     <div id="view"></div>
   </main>
 </div>
@@ -2922,21 +2954,36 @@ function syncLangButtons(){
    aceleași opțiuni, în aceeași ordine), doar în noua limbă. Starea se
    păstrează: selecția, textul tastat, piesele puse, perechile potrivite,
    inimi, progres, feedback — nimic nu se notează de două ori. */
-function redrawExercisePreservingState(){
-  if(!L||L.i>=L.queue.length)return;
-  L.queue.forEach(ex=>{if(ex.relang)ex.relang(ex);});
-  const ex=L.queue[L.i];
-  const answered=L.answered, ok=L.lastFeedbackOk;
-  const phase=L.phase, promptUsed=L.promptUsed, promptWrong=L.promptWrong, gaveUp=!!L.gaveUp;
-  const retypeEl=$("#retypein");const retypeVal=retypeEl?retypeEl.value:null;
+/* Starea exercițiului curent, capturată înainte de revizualizare sau de
+   comutarea limbii, ca întoarcerea să-l redea exact cum era: selecție,
+   text tastat, piese puse, perechi potrivite, feedback, rescriere. */
+function captureExerciseState(){
+  const retypeEl=$("#retypein");
   const selBtn=document.querySelector("#lesson .opt.sel");
-  const selIdx=selBtn?+selBtn.dataset.opt:-1;
-  const inp=$("#typein");const typed=inp?inp.value:null;
-  const bankIdx=(L.bank||[]).map(x=>+x.el.dataset.tile);
-  const matchDoneForms=[...document.querySelectorAll("#lesson [data-left].done")].map(b=>b.dataset.left);
-  const matchErrors=L.matchErrors||0;
+  const inp=$("#typein");
   const lb=document.querySelector("#lesson .lbody");
-  const scrollTop=lb?lb.scrollTop:0;
+  return {
+    answered:L.answered, ok:L.lastFeedbackOk, phase:L.phase,
+    promptUsed:L.promptUsed, promptWrong:L.promptWrong, gaveUp:!!L.gaveUp,
+    retypeVal:retypeEl?retypeEl.value:null,
+    selIdx:selBtn?+selBtn.dataset.opt:-1,
+    typed:inp?inp.value:null,
+    bankIdx:(L.bank||[]).map(x=>+x.el.dataset.tile),
+    matchDoneForms:[...document.querySelectorAll("#lesson [data-left].done")].map(b=>b.dataset.left),
+    matchErrors:L.matchErrors||0,
+    scrollTop:lb?lb.scrollTop:0
+  };
+}
+function redrawExercisePreservingState(state,skipRelang){
+  if(!L||L.i>=L.queue.length)return;
+  if(!skipRelang)L.queue.forEach(ex=>{if(ex.relang)ex.relang(ex);});
+  const ex=L.queue[L.i];
+  const st=state||captureExerciseState();
+  const answered=st.answered, ok=st.ok;
+  const phase=st.phase, promptUsed=st.promptUsed, promptWrong=st.promptWrong, gaveUp=st.gaveUp;
+  const retypeVal=st.retypeVal, selIdx=st.selIdx, typed=st.typed;
+  const bankIdx=st.bankIdx, matchDoneForms=st.matchDoneForms;
+  const matchErrors=st.matchErrors, scrollTop=st.scrollTop;
   drawExercise();
   if(typed!=null){const ni=$("#typein");if(ni){ni.value=typed;$("#checkbtn").disabled=!typed.trim();}}
   bankIdx.forEach(i=>{const b=document.querySelector('[data-tile="'+i+'"]');if(b)b.click();});
@@ -2977,7 +3024,8 @@ function toggleLang(){
   document.title=S.lang==="en"?"Chakobsa Lessons — learn the Fremen language":"Chakobsa Lessons — învață limba fremenilor";
   render();
   if(L&&$("#lesson").classList.contains("open")){
-    if(lessonResultRender)lessonResultRender();
+    if(L.reviewIdx!=null){L.queue.forEach(ex=>{if(ex.relang)ex.relang(ex);});drawReview();}
+    else if(lessonResultRender)lessonResultRender();
     else redrawExercisePreservingState();
   }
   if($("#sheet").classList.contains("open")&&sheetReopen){
@@ -3977,6 +4025,33 @@ function openStudy(s,freshOpen){
 /* ================= NAV / STATS ================= */
 let view="path";
 const NAV=[["path","Lecții","Lessons","path"],["tests","Teste","Tests","target"],["review","Repetare","Review","repeat"],["dict","Dicționar","Dictionary","book"],["phrases","Fraze","Phrases","chat"],["profile","Profil","Profile","user"]];
+/* Istoric de pagini în aplicație: butoanele Înapoi/Înainte de sus-stânga,
+   mereu vizibile. O pagină nouă taie ramura „înainte”, ca în browser.
+   Într-un test/lecție aceleași butoane parcurg exercițiile deja rezolvate,
+   doar pentru revizualizare (vezi drawReview) — răspunsurile, scorul și
+   progresul nu se schimbă niciodată din revizualizare. */
+let navHist=["path"],navPos=0,navApplying=false;
+function navPush(v){
+  if(navApplying||navHist[navPos]===v)return;
+  navHist=navHist.slice(0,navPos+1);navHist.push(v);navPos++;
+}
+function histButtonsHTML(backOff,fwdOff){
+  return '<button class="histbtn" id="histback" '+(backOff?"disabled":"")+' aria-label="'+t("Înapoi la pagina anterioară","Back to the previous page")+'"><span class="arr">←</span>'+t("Înapoi","Back")+'</button>'+
+    '<button class="histbtn" id="histfwd" '+(fwdOff?"disabled":"")+' aria-label="'+t("Înainte la pagina următoare","Forward to the next page")+'">'+t("Înainte","Forward")+'<span class="arr">→</span></button>';
+}
+function renderHist(){
+  const bar=$("#histbar");if(!bar)return;
+  bar.innerHTML=histButtonsHTML(navPos<=0,navPos>=navHist.length-1);
+  const b=$("#histback"),f=$("#histfwd");
+  if(b)b.onclick=()=>navGo(-1);
+  if(f)f.onclick=()=>navGo(1);
+}
+function navGo(dir){
+  const next=navPos+dir;
+  if(next<0||next>=navHist.length)return;
+  navPos=next;navApplying=true;view=navHist[navPos];render();navApplying=false;
+  window.scrollTo(0,0);
+}
 function renderNav(){
   $("#brandsub").textContent=t("Lecții · limba fremenilor","Lessons · the Fremen language");
   const navOn=n=>view===n[0]||(view==="themes"&&n[0]==="tests");
@@ -4002,7 +4077,7 @@ function renderStats(){
 }
 
 /* ================= VIEWS ================= */
-function render(){renderNav();renderStats();
+function render(){navPush(view);renderNav();renderStats();renderHist();
   ({path:renderPath,tests:renderTests,themes:renderThemes,review:renderReview,dict:renderDict,phrases:renderPhrases,profile:renderProfile})[view]();
 }
 /* Povestea Dune (8 panouri cusute, 1:40) e fundalul continuu al .road,
@@ -7508,6 +7583,99 @@ function themeEntries(def,known){
   return{total,presented:total.filter(e=>known.has(e.form))};
 }
 const themeReady=(def,presented)=>(presented.length>=(def.min||3));
+/* Mini-lecția de bază din fiecare bloc de test pe teme: cuvintele de bază
+   ale temei (date reale din dicționar, cu IPA și audio la atingere) și
+   ideea-cheie a temei. Lecția prezintă; testul întreabă doar cuvintele deja
+   prezentate în lecții — cele neprezentate încă sunt marcate „nou”. */
+const THEME_LESSONS={
+ conflict:{words:["zamih","deqih","aga","tasa","zamaha","aahaga","vizadha","vizala"],
+  ideaRo:"Multe cuvinte de luptă sunt din aceeași familie: <b>zamih</b> „bătălie”, <b>zamaha</b> „a ataca”, <b>zamit</b> „luptător”.",
+  ideaEn:"Many fighting words come from the same family: <b>zamih</b> “battle”, <b>zamaha</b> “to attack”, <b>zamit</b> “fighter”."},
+ expressions:{words:["sa fadla","tuli che","fadilii rush","hu nifrii","ru cheshah","sah ukrabii","charra","ats","saya lehiiz"],
+  ideaRo:"Expresiile se învață ca întreguri, așa cum se spun. La mulțumiri contează câți sunt: <b>fadilii rush</b> e pentru o persoană, <b>fadilii ruk</b> pentru mai multe.",
+  ideaEn:"Expressions are learned as wholes, exactly as they are said. With thanks, the number matters: <b>fadilii rush</b> is to one person, <b>fadilii ruk</b> to several."},
+ people:{words:["kali","jovi","bili","redhi","ahsit","akshahi","kwadi","fremin"],
+  ideaRo:"Familia se construiește pe rădăcini: <b>kali</b> „mamă” → <b>kalig</b> „bunică”; <b>jovi</b> „tată” → <b>jovig</b> „bunic”.",
+  ideaEn:"The family is built on roots: <b>kali</b> “mother” → <b>kalig</b> “grandmother”; <b>jovi</b> “father” → <b>jovig</b> “grandfather”."},
+ body:{words:["rudhi","uuthi","ukri","thani","yimi","jiim","lija","shuna"],
+  ideaRo:"Corpul și ce face el: părțile corpului, plus verbe ca <b>lija</b> „a mânca” și <b>shuna</b> „a dormi”.",
+  ideaEn:"The body and what it does: the parts of the body, plus verbs like <b>lija</b> “to eat” and <b>shuna</b> “to sleep”."},
+ nature:{words:["ledara","ledaga","ekkeri","fizi","gayi","fish","noqij","vaiyiz"],
+  ideaRo:"Deșertul are cuvinte precise: <b>ledaga</b> „nisip”, <b>lekis</b> „dună”, <b>ledara</b> „deșertul” — și <b>noqij</b>, viermele de nisip.",
+  ideaEn:"The desert has precise words: <b>ledaga</b> “sand”, <b>lekis</b> “dune”, <b>ledara</b> “the desert” — and <b>noqij</b>, the sand worm."},
+ speech:{words:["kyuri","kyurih","kyurit","jaraga","jara","leda","hajaga","jarib","ledish","mara"],
+  ideaRo:"<b>kyuri</b> „cuvânt”, <b>kyurih</b> „limbă”, <b>kyurit</b> „nume” — aceeași rădăcină, trei cuvinte.",
+  ideaEn:"<b>kyuri</b> “word”, <b>kyurih</b> “language”, <b>kyurit</b> “name” — one root, three words."},
+ movement:{words:["jila","hura","saya","aahadha","isadha","atmara","zih","nat","chos"],
+  ideaRo:"Perechea de bază e <b>jila</b> „a merge” și <b>hura</b> „a veni”. Locul: <b>zih</b> „aici”, <b>nat</b> „acolo” (în raza vederii), <b>chos</b> „acolo” (în afara vederii).",
+  ideaEn:"The basic pair is <b>jila</b> “to go” and <b>hura</b> “to come”. Place: <b>zih</b> “here”, <b>nat</b> “there” (in sight), <b>chos</b> “there” (out of sight)."},
+ time:{words:["fizib","qumih","shaidih","shaidish","vadzih","vannat","eril","erhuri"],
+  ideaRo:"<b>fizib</b> „zi” și <b>qumih</b> „noapte” apar și în saluturi: <b>fizib gaha</b> „bună ziua”, <b>qumih ifradh</b> „noapte bună”.",
+  ideaEn:"<b>fizib</b> “day” and <b>qumih</b> “night” also appear in greetings: <b>fizib gaha</b> “good day”, <b>qumih ifradh</b> “good night”."},
+ emotion:{words:["chimib","jahi","fadil","abrana","minaza","ruzim","faidhi","yozib"],
+  ideaRo:"<b>fadil</b> „pace” stă și în mulțumiri: <b>fadilii rush</b> „mulțumesc” vine din forma posesivă a lui fadil.",
+  ideaEn:"<b>fadil</b> “peace” also stands inside the thanks: <b>fadilii rush</b> “thank you” comes from the possessive form of fadil."},
+ quantity:{words:["afii","kemim","hiil","hiilih","savi","afiz","kifi","hissait"],
+  ideaRo:"<b>afii</b> „mulți” vine din familia lui <b>afa</b> „a îngrămădi” — mulți, ca o grămadă.",
+  ideaEn:"<b>afii</b> “many” comes from the family of <b>afa</b> “to pile up” — many, like a heap."},
+ quality:{words:["cheshii","vahii","nichii","vejii","lehii","ludhii","sharii","oja"],
+  ideaRo:"Adjectivele se termină des în <b>-ii</b>: <b>cheshii</b> „bun”, <b>vahii</b> „mare”, <b>vejii</b> „adevărat”.",
+  ideaEn:"Adjectives often end in <b>-ii</b>: <b>cheshii</b> “good”, <b>vahii</b> “big”, <b>vejii</b> “true”."},
+ objects:{words:["biin","dimib","dimi","amhidh","oggori","shadvi","sich","gifi"],
+  ideaRo:"<b>dimib</b> „cuțit” și <b>dimi</b> „tăiș” sunt din aceeași familie — obiectul și muchia lui.",
+  ideaEn:"<b>dimib</b> “knife” and <b>dimi</b> “edge” are from the same family — the object and its edge."},
+ action:{words:["anzaga","shenaza","chuka","dhika","sahala","qithana","hadha","jahafa"],
+  ideaRo:"Verbele de acțiune de bază: a face, a crea, a rupe, a da, a încerca — <b>anzaga</b>, <b>shenaza</b>, <b>chuka</b>, <b>dhika</b>, <b>qithana</b>.",
+  ideaEn:"The basic action verbs: to do, to create, to break, to give, to try — <b>anzaga</b>, <b>shenaza</b>, <b>chuka</b>, <b>dhika</b>, <b>qithana</b>."},
+ existence:{words:["eddemi","eddema","qula","uzzuli","uzzulatha","uzzula"],
+  ideaRo:"Perechea temei: <b>eddemi</b> „viață” și <b>uzzuli</b> „moarte”, cu verbele lor <b>eddema</b> „a trăi” și <b>uzzulatha</b> „a muri”.",
+  ideaEn:"The theme's pair: <b>eddemi</b> “life” and <b>uzzuli</b> “death”, with their verbs <b>eddema</b> “to live” and <b>uzzulatha</b> “to die”."},
+ grammar:{words:["ne","she","ho","hi","hu","so","che","vii"],
+  ideaRo:"Cuvintele mici leagă propoziția: <b>ne</b> „eu”, <b>she</b> „tu”, <b>ho</b> „el/ea”, <b>hi</b> „și”, <b>so</b> „nu”. <b>vii</b> deschide o întrebare cu da/nu.",
+  ideaEn:"The small words link the sentence: <b>ne</b> “I”, <b>she</b> “you”, <b>ho</b> “he/she/it”, <b>hi</b> “and”, <b>so</b> “not”. <b>vii</b> opens a yes/no question."},
+ proper:{words:["arrakis","shayi huluud","stilgar","jamis","liiyet","sich tabir","kwisats haderach"],
+  ideaRo:"Numele proprii se scriu în scrierea Chakobsa — <b>stilgar</b>, <b>jamis</b>, <b>liiyet</b> — și la fiecare contează ce fel de nume e: persoană, loc sau titlu.",
+  ideaEn:"Proper nouns are written in Chakobsa spelling — <b>stilgar</b>, <b>jamis</b>, <b>liiyet</b> — and for each one, what kind of name it is matters: person, place or title."}
+};
+const openThemeLessons=new Set();
+function lessonRowHTML(e,known,num){
+  return '<div class="lessonrow">'+(num!=null?'<span class="num">'+num+'</span>':"")+
+    '<span class="say" tabindex="0" role="button" data-say="'+esc(e.form)+'" data-say-ipa="'+esc(e.ipa||"")+'" aria-label="'+t("Ascultă: ","Listen: ")+esc(e.form)+'"><span class="w">'+esc(e.form)+'</span>'+ipaHTML(e)+'</span>'+
+    (known.has(e.form)?"":'<span class="newpill">'+t("nou","new")+'</span>')+
+    '<span class="d">'+esc(glossShort(e))+'</span></div>';
+}
+function themeLessonHTML(def,total,presented){
+  const known=new Set(presented.map(e=>e.form));
+  const inTheme=new Set(total.map(e=>e.form));
+  let h="";
+  if(def.id==="numbers"){
+    const row=pair=>BYFORM[pair[0]]?lessonRowHTML(BYFORM[pair[0]],known,pair[1]):"";
+    h+='<p class="idea">'+t("Numerele de bază, de la 1 la 10. Atinge un număr ca să-l auzi.","The basic numbers, from 1 to 10. Tap a number to hear it.")+'</p>';
+    h+=[["bii",1],["thaa",2],["kin",3],["fun",4],["qels",5],["chan",6],["bari",7],["suun",8],["barthaa",9],["zaad",10]].map(row).join("");
+    h+='<h4>11–19</h4><p class="idea">'+
+      t("Între 12 și 18 se spune <b>zaad hi</b> + unitatea: <b>zaad hi thaa</b> = 12, <b>zaad hi qels</b> = 15. Excepțiile: <b>qem</b> = 11, <b>thebri</b> = 14 și <b>bii o dem</b> = 19 (20 − 1).",
+        "From 12 to 18 you say <b>zaad hi</b> + the unit: <b>zaad hi thaa</b> = 12, <b>zaad hi qels</b> = 15. The exceptions: <b>qem</b> = 11, <b>thebri</b> = 14 and <b>bii o dem</b> = 19 (20 − 1).")+'</p>';
+    h+=[["qem",11],["zaad hi thaa",12],["zaad hi kin",13],["thebri",14],["zaad hi qels",15],["zaad hi chan",16],["zaad hi bari",17],["zaad hi suun",18],["bii o dem",19]].map(row).join("");
+    h+='<h4>'+t("Zecile și sutele","Tens and hundreds")+'</h4><p class="idea">'+
+      t("Zecile se fac cu <b>-zaad</b>: <b>kinzaad</b> = 30, <b>qelzaad</b> = 50. Dar 20 e <b>dem</b>, 40 e <b>thedem</b> (2 × 20), 70 e <b>zabbari</b>, iar 90 e <b>zaad o shoq</b> (100 − 10). Sutele se fac cu <b>shoq</b>: <b>shoq</b> = 100, <b>qels-shoq</b> = 500. Și 21 e <b>kimbari</b>.",
+        "Tens are made with <b>-zaad</b>: <b>kinzaad</b> = 30, <b>qelzaad</b> = 50. But 20 is <b>dem</b>, 40 is <b>thedem</b> (2 × 20), 70 is <b>zabbari</b>, and 90 is <b>zaad o shoq</b> (100 − 10). Hundreds are made with <b>shoq</b>: <b>shoq</b> = 100, <b>qels-shoq</b> = 500. And 21 is <b>kimbari</b>.")+'</p>';
+    h+=[["dem",20],["kimbari",21],["kinzaad",30],["thedem",40],["qelzaad",50],["chanzaad",60],["zabbari",70],["suunzaad",80],["zaad o shoq",90],["shoq",100],["qels-shoq",500]].map(row).join("");
+  }else{
+    const tl=THEME_LESSONS[def.id]||{words:[]};
+    let words=(tl.words||[]).map(f=>BYFORM[f]).filter(e=>e&&inTheme.has(e.form));
+    if(words.length<6){
+      const seen=new Set(words.map(e=>e.form));
+      [...presented,...total].forEach(e=>{if(words.length<8&&!seen.has(e.form)){words.push(e);seen.add(e.form);}});
+    }
+    if(tl.ideaRo)h+='<p class="idea">'+t(tl.ideaRo,tl.ideaEn)+'</p>';
+    h+='<p class="idea">'+t("Cuvintele de bază ale temei — atinge un cuvânt ca să-l auzi.","The theme's basic words — tap a word to hear it.")+'</p>';
+    h+=words.map(e=>lessonRowHTML(e,known)).join("");
+  }
+  if(h.includes("newpill"))
+    h+='<p class="note">'+t("Cuvintele marcate „nou” nu au apărut încă în lecții — aici doar le vezi și le auzi. Testul întreabă doar cuvintele prezentate.",
+      "Words marked “new” have not appeared in lessons yet — here you only see and hear them. The test asks only presented words.")+'</p>';
+  return h;
+}
 function renderThemes(){
   const known=knownForms();
   const rows=THEME_DEFS.map(def=>({def,...themeEntries(def,known)}));
@@ -7533,6 +7701,9 @@ function renderThemes(){
              :'<span class="pair">'+t("ai nevoie de cel puțin ","you need at least ")+(def.min||3)+' '+t("prezentate ca să începi","presented to start")+'</span>',
         (hist&&hist.attempts)?'<span class="pair">'+t("cel mai bun: ","best: ")+'<b>'+hist.best+'%</b> · '+t("ultimul: ","last: ")+'<b>'+hist.last+'%</b></span>':""
       ])+'</div>'+
+      '<button class="themetoggle" data-lesson-toggle="'+def.id+'" aria-expanded="'+openThemeLessons.has(def.id)+'">'+
+      t("Lecție de bază","Basic lesson")+'<span class="chev">▾</span></button>'+
+      '<div class="themelesson" id="themelesson-'+def.id+'"'+(openThemeLessons.has(def.id)?"":" hidden")+'>'+themeLessonHTML(def,total,presented)+'</div>'+
       '<button class="btn '+(ready?"sand":"ghost")+' wide" data-theme="'+def.id+'" '+(ready?"":"disabled")+'>'+
       (ready?t("Începe · ","Start · ")+words+' '+t("cuvinte","words"):t("Mai întâi lecții","Lessons first"))+'</button></div>';
   });
@@ -7540,6 +7711,13 @@ function renderThemes(){
   $("#view").innerHTML=h;
   $("#themesback").onclick=()=>{view="path";render();window.scrollTo(0,0);};
   document.querySelectorAll("[data-theme]").forEach(b=>b.onclick=()=>startThemeTest(b.dataset.theme));
+  document.querySelectorAll("[data-lesson-toggle]").forEach(b=>b.onclick=()=>{
+    const id=b.dataset.lessonToggle,panel=$("#themelesson-"+id);
+    const open=!openThemeLessons.has(id);
+    if(open)openThemeLessons.add(id);else openThemeLessons.delete(id);
+    b.setAttribute("aria-expanded",open);
+    if(panel)panel.hidden=!open;
+  });
 }
 function startThemeTest(id){
   const def=themeDef(id);if(!def)return;
@@ -7670,7 +7848,7 @@ function startLesson(lesson){
     if(!ex.srcLesson&&!lesson.test)ex.srcLesson=lesson.id;
   });
   lessonResultRender=null;
-  L={lesson,exercises,queue:exercises.slice(),i:0,hearts:(lesson.test||lesson.reviewSession)?99:5,correct:0,total:0,xp:0,answered:false,selected:null,requeued:{},results:[],streakCorrect:0,bonusAt:3+Math.floor(freshRandom()*3),bonusHTML:"",phase:null,promptUsed:false,promptWrong:null};
+  L={lesson,exercises,queue:exercises.slice(),i:0,hearts:(lesson.test||lesson.reviewSession)?99:5,correct:0,total:0,xp:0,answered:false,selected:null,requeued:{},results:[],streakCorrect:0,bonusAt:3+Math.floor(freshRandom()*3),bonusHTML:"",phase:null,promptUsed:false,promptWrong:null,hist:[],reviewIdx:null,atResult:false,liveState:null};
   $("#lesson").classList.add("open");
   document.body.style.overflow="hidden";
   drawExercise();
@@ -7678,15 +7856,111 @@ function startLesson(lesson){
 function endLessonUI(){ stopSpeaking();ACTIVE_PRESENTED=null;ACTIVE_PHRASES=null;$("#lesson").classList.remove("open");document.body.style.overflow="";L=null;lessonResultRender=null;render(); }
 function lessonTop(){
   const total=L.exercises.length+Object.keys(L.requeued).length;
-  const pct=Math.round(L.i/Math.max(1,L.queue.length)*100);
+  const reviewing=L.reviewIdx!=null;
+  const pct=reviewing?Math.round((L.reviewIdx+1)/Math.max(1,L.hist.length)*100)
+    :Math.round(L.i/Math.max(1,L.queue.length)*100);
+  const pos=reviewing?(L.reviewIdx+1)+'/'+L.hist.length:(L.i+1)+'/'+L.queue.length;
   return '<div class="ltop">'+ipabtnHTML()+'<button class="lclose" id="lquit" aria-label="'+t("Ieși","Quit")+'">'+ic("x")+'</button>'+
     '<div class="lbar"><i style="width:'+pct+'%"></i></div>'+
-    (L.lesson.test?'<span class="testbadge">'+(L.lesson.testKind==="theme"?t("Test pe teme","Theme test"):"Test")+' · '+(L.i+1)+'/'+L.queue.length+'</span>'
-      :L.lesson.reviewSession?'<span class="testbadge">'+t("Repetare","Review")+' · '+(L.i+1)+'/'+L.queue.length+'</span>'
-      :'<span class="hearts">'+ic("heart")+L.hearts+'</span>')+langbtnHTML()+'</div>';
+    (L.lesson.test?'<span class="testbadge">'+(L.lesson.testKind==="theme"?t("Test pe teme","Theme test"):"Test")+' · '+pos+'</span>'
+      :L.lesson.reviewSession?'<span class="testbadge">'+t("Repetare","Review")+' · '+pos+'</span>'
+      :'<span class="hearts">'+ic("heart")+L.hearts+'</span>')+langbtnHTML()+'</div>'+lessonHistHTML();
+}
+/* Rândul Înapoi/Înainte din lecție/test/repetare: înapoi parcurge
+   exercițiile deja rezolvate (întrebare + răspunsul tău + corecția),
+   înainte revine spre exercițiul curent. Doar revizualizare: nimic nu
+   se poate schimba, nu se sare peste exercițiul nerezolvat. */
+function lessonHistHTML(){
+  const reviewing=L&&L.reviewIdx!=null;
+  const backOff=!L||!L.hist.length||(reviewing&&L.reviewIdx<=0);
+  const label=reviewing?'<span class="histlabel">'+t("Revizualizare · exercițiul ","Reviewing · exercise ")+(L.reviewIdx+1)+t(" din "," of ")+L.hist.length+t(" rezolvate"," solved")+'</span>'
+    :(L&&L.hist.length?'<span class="histlabel">'+L.hist.length+" "+(L.hist.length===1?t("exercițiu rezolvat","exercise solved"):t("exerciții rezolvate","exercises solved"))+'</span>':"");
+  return '<div class="lhist">'+histButtonsHTML(backOff,!reviewing)+label+'</div>';
+}
+function bindLessonHist(){
+  const b=document.querySelector("#lesson #histback"),f=document.querySelector("#lesson #histfwd");
+  if(b)b.onclick=()=>lessonHistGo(-1);
+  if(f)f.onclick=()=>lessonHistGo(1);
+}
+function lessonHistGo(dir){
+  if(!L)return;
+  if(dir<0){
+    if(L.reviewIdx==null){
+      if(!L.hist.length)return;
+      if(!L.atResult)L.liveState=captureExerciseState();
+      L.reviewIdx=L.hist.length-1;
+    }else if(L.reviewIdx>0)L.reviewIdx--;
+    else return;
+    drawReview();
+  }else{
+    if(L.reviewIdx==null)return;
+    if(L.reviewIdx<L.hist.length-1){L.reviewIdx++;drawReview();}
+    else{
+      L.reviewIdx=null;
+      if(L.atResult&&lessonResultRender)lessonResultRender();
+      else redrawExercisePreservingState(L.liveState,true);
+      L.liveState=null;
+    }
+  }
+}
+function reviewBodyHTML(snap){
+  const ex=snap.ex;
+  let body='<span class="reviewtag">'+t("Revizualizare — răspunsul e deja dat și nu se mai schimbă","Reviewing — this answer is already given and cannot change")+'</span>';
+  body+=(ex.stage?'<span class="stagepill">'+esc(stageLabel(ex))+'</span>':"")+'<h2>'+esc(ex.title)+'</h2>';
+  const headSay=ex.word&&(ex.serif||(ex.entry&&ex.type!=="free"));
+  if(ex.word)body+='<div class="headword">'+(headSay?'<span class="say" tabindex="0" role="button" data-say="'+esc(ex.word)+'"'+(ex.entry&&ex.word===ex.entry.form?' data-say-ipa="'+esc(ex.entry.ipa||"")+'"':"")+' aria-label="'+t("Ascultă: ","Listen: ")+esc(ex.word)+'">':"")+esc(ex.word)+(ex.entry&&ex.word===ex.entry.form?ipaHTML(ex.entry):"")+(headSay?'</span>':"")+'</div>';
+  if(ex.shown)body+='<div class="fillblank">'+ex.shown+'</div>';
+  if(ex.sub)body+='<div class="headmeta">'+ex.sub+'</div>';
+  if(ex.type==="mc"||ex.type==="fill"){
+    const optionsSay=!!(ex.optionsCk||ex.type==="fill"||ex.skill==="form"||(ex.skill==="sentence"&&!ex.word)||
+      ex.options.every(o=>BYFORM[norm(o)]||(FORM_INDEX[norm(o)]||[]).length));
+    body+='<div class="opts'+(ex.options.every(o=>o.length<26)?" two":"")+'">'+
+      ex.options.map((o,i)=>{
+        const cls=norm(o)===norm(ex.answer)?" good":(snap.user&&norm(o)===norm(snap.user)?" bad":"");
+        return '<button class="opt answered say-ready'+cls+'" aria-disabled="true"'+(optionsSay?' data-say="'+esc(o)+'"':"")+'><span class="k">'+(i+1)+'</span><span'+(optionsSay?' class="say"':"")+'>'+esc(o)+(ex.optionsCk?ipaHTML(BYFORM[o]):"")+'</span></button>';
+      }).join("")+'</div>';
+  }
+  else if(ex.type==="type"||ex.type==="free"){
+    body+=(ex.longInput||ex.type==="free"
+      ?'<textarea class="typein" rows="'+(ex.type==="free"?3:2)+'" readonly>'+esc(snap.user||"")+'</textarea>'
+      :'<input class="typein" readonly value="'+esc(snap.user||"")+'">');
+  }
+  else if(ex.type==="bank"){
+    const tiles=(snap.user||"").split(" ").filter(Boolean);
+    body+='<div class="bank">'+tiles.map(tk=>'<button class="tile" aria-disabled="true" data-say="'+esc(tk)+'"><span class="say">'+esc(tk)+((ex.tileIpa&&ex.tileIpa[tk])?ipaHTML(ex.tileIpa[tk]):"")+'</span></button>').join("")+'</div>';
+  }
+  else if(ex.type==="match"){
+    body+='<div class="matchgrid"><div class="matchcol">'+
+      ex.pairs.map(e=>'<button class="mitem done say-ready" aria-disabled="true" data-say="'+esc(e.form)+'" data-say-ipa="'+esc(e.ipa||"")+'"><span class="say">'+esc(e.form)+ipaHTML(e)+'</span></button>').join("")+'</div>'+
+      '<div class="matchcol">'+ex.pairs.map(e=>'<button class="mitem done" aria-disabled="true">'+esc(meaningOption(e))+'</button>').join("")+'</div></div>';
+  }
+  body+=exerciseIpaHintHTML(ex);
+  return body;
+}
+function drawReview(){
+  const snap=L.hist[L.reviewIdx];if(!snap)return;
+  const ex=snap.ex,last=L.reviewIdx>=L.hist.length-1;
+  $("#lesson").innerHTML=lessonTop()+'<div class="lbody">'+reviewBodyHTML(snap)+'</div>'+
+    '<div class="lfoot '+(snap.ok?"good":"bad")+'" id="lfoot"><div class="inner"><div class="feedback" id="feedback">'+
+    feedbackHTML(snap.ok,snap.explain,ex,snap,snap.user)+
+    (ex.type!=="match"
+      ?'<span class="youranswer">'+t("Răspunsul tău: ","Your answer: ")+
+        (snap.user?'<b>'+esc(snap.user)+'</b>':t("— (ai apăsat „?”)","— (you pressed “?”)"))+'</span>'
+      :(snap.matchErrors?'<span class="youranswer">'+t("Greșeli la potrivire: ","Matching mistakes: ")+snap.matchErrors+'</span>':""))+
+    '</div><div class="lactions">'+
+    (L.reviewIdx>0?'<button class="btn ghost" id="histprev">← '+t("Anteriorul","Previous")+'</button>':"")+
+    '<button class="btn" id="histnext">'+(last
+      ?(L.atResult?t("Înapoi la rezultat","Back to the result"):t("Înapoi la exercițiul curent","Back to the current exercise"))
+      :t("Următorul","Next")+" →")+'</button>'+
+    '</div></div></div>';
+  $("#lquit").onclick=()=>endLessonUI();
+  bindLessonHist();
+  const pv=$("#histprev");if(pv)pv.onclick=()=>lessonHistGo(-1);
+  $("#histnext").onclick=()=>lessonHistGo(1);
+  const lb=document.querySelector("#lesson .lbody");if(lb)lb.scrollTop=0;
 }
 function drawExercise(){
-  lessonResultRender=null;
+  lessonResultRender=null;L.atResult=false;
   if(L.i>=L.queue.length)return finishLesson();
   const ex=L.queue[L.i];L.answered=false;L.selected=null;L.phase=null;L.promptUsed=false;L.promptWrong=null;L.gaveUp=false;
   let body=(ex.stage?'<span class="stagepill">'+esc(stageLabel(ex))+'</span>':"")+'<h2>'+esc(ex.title)+'</h2>';
@@ -7749,6 +8023,7 @@ function drawExercise(){
     '<div class="lactions">'+giveUpHTML+
     '<button class="btn" id="checkbtn" disabled>'+t("Verifică","Check")+'</button></div></div></div>';
   $("#lquit").onclick=()=>endLessonUI();
+  bindLessonHist();
 
   const check=$("#checkbtn");
   const giveUpBtn=$("#giveupbtn");
@@ -7809,7 +8084,7 @@ function drawExercise(){
         if(L.matchDone>=ex.pairs.length){
           L.total++;L.correct++;L.xp+=6;L.bonusHTML=noteCorrectStreak(ex);
           L.results.push({ok:L.matchErrors===0,skill:"match",entry:null,srcLesson:ex.srcLesson||null});
-          showFeedback(true,t("Toate perechile sunt corecte.","All the pairs are correct."),ex);
+          showFeedback(true,t("Toate perechile sunt corecte.","All the pairs are correct."),ex,{record:true,user:"",matchErrors:L.matchErrors});
         }
       }else{
         L.matchErrors++;b.classList.add("shake");L.matchLeft.classList.add("shake");
@@ -8051,7 +8326,7 @@ function grade(ok,ex){
     else if(b.classList.contains("sel"))b.classList.add("bad");
   });
   const inp=$("#typein");if(inp)inp.disabled=true;
-  showFeedback(ok,ex.explain,ex,{promptedOk,retype:!ok});
+  showFeedback(ok,ex.explain,ex,{promptedOk,retype:!ok,record:true,user});
 }
 /* Rescrierea corectării fixează răspunsul în memorie, nu e o a doua
    notare — și nu are voie să blocheze niciodată. Când răspunsul e un
@@ -8143,20 +8418,34 @@ function retypeOk(ex,value){
   }
   return !!textAnswer&&textAnswer.some(a=>retypeTextVariants(a,allowFirst).has(v));
 }
-function showFeedback(ok,explain,ex,opts){
+/* Textul corecției, refolosit identic la revizualizarea exercițiului
+   rezolvat (fără caseta de rescriere: acolo răspunsul nu se mai schimbă). */
+function feedbackHTML(ok,explain,ex,opts,user){
   opts=opts||{};
-  L.answered=true;L.lastFeedbackOk=ok;
-  if(opts.retype)L.phase="retype";else if(L.phase!=="prompt")L.phase=null;
-  document.querySelectorAll("#lesson [data-say-locked]").forEach(el=>el.classList.add("say-ready"));
-  const foot=$("#lfoot");foot.className="lfoot "+(ok?"good":"bad");
   const noteEntry=ex&&ex.entry&&["vocab","form","phrase","substitution","completion","correction","transformation"].includes(ex.skill||"vocab")?ex.entry:null;
   const noteSegs=noteEntry?usageNotes(noteEntry):[];
   const noteHTML=noteSegs.length&&!noteSegs.every(seg=>(explain||"").includes(seg))
     ?usageNoteHTML(noteEntry):"";
   const title=ok?(opts.promptedOk?t("Corect după indiciu — data viitoare fără.","Correct after the clue — next time without it.")
       :pick(t(["Corect!","Exact!","Foarte bine!","Da, așa e!"],["Correct!","Exactly!","Very good!","Yes, that's it!"]),1,freshRandom)[0])
-    :(opts.gaveUp||L.gaveUp)?t("Nu-i nimic — iată răspunsul corect:","No problem — here is the correct answer:")
+    :opts.gaveUp?t("Nu-i nimic — iată răspunsul corect:","No problem — here is the correct answer:")
     :t("Nu chiar. Iată corectarea:","Not quite. Here is the correction:");
+  const nearMiss=!ok&&ex&&nearMissSpelling(ex,user)
+    ?'<span class="contrastbox"><b>'+t("Aproape ca scriere, dar nu exact: ","Close in spelling, but not exact: ")+'</b>'+
+      esc(String(user).trim())+' ≠ <b>'+esc(String(ex.answer).replace(/[.!?…]+$/,""))+'</b> — '+
+      t("fiecare literă contează (h, dublări, apostrof, cratimă).","every letter counts (h, doublings, apostrophe, hyphen).")+'</span>'
+    :"";
+  return '<b>'+title+'</b>'+
+    (ex&&ex.explainHTML?ex.explainHTML:'<span>'+esc(explain||"")+'</span>')+
+    nearMiss+contrastHTML(ex)+noteHTML+(ok?(opts.bonusHTML!=null?opts.bonusHTML:L.bonusHTML):"");
+}
+function showFeedback(ok,explain,ex,opts){
+  opts=opts||{};
+  if(opts.gaveUp==null)opts.gaveUp=!!L.gaveUp;
+  L.answered=true;L.lastFeedbackOk=ok;
+  if(opts.retype)L.phase="retype";else if(L.phase!=="prompt")L.phase=null;
+  document.querySelectorAll("#lesson [data-say-locked]").forEach(el=>el.classList.add("say-ready"));
+  const foot=$("#lfoot");foot.className="lfoot "+(ok?"good":"bad");
   let retypeHTML="";
   if(opts.retype&&ex&&ex.answer!=null&&ex.type!=="match"){
     const retypeSense=!!retypeMeaningEntry(ex);
@@ -8170,14 +8459,15 @@ function showFeedback(ok,explain,ex,opts){
           "Any wording with the same meaning counts — you do not have to copy the whole gloss.")+'</span>':"")+
       '</span>';
   }
-  const nearMiss=!ok&&ex&&nearMissSpelling(ex,userValueOf(ex))
-    ?'<span class="contrastbox"><b>'+t("Aproape ca scriere, dar nu exact: ","Close in spelling, but not exact: ")+'</b>'+
-      esc(userValueOf(ex).trim())+' ≠ <b>'+esc(String(ex.answer).replace(/[.!?…]+$/,""))+'</b> — '+
-      t("fiecare literă contează (h, dublări, apostrof, cratimă).","every letter counts (h, doublings, apostrophe, hyphen).")+'</span>'
-    :"";
-  $("#feedback").innerHTML='<b>'+title+'</b>'+
-    (ex&&ex.explainHTML?ex.explainHTML:'<span>'+esc(explain||"")+'</span>')+
-    nearMiss+contrastHTML(ex)+noteHTML+(ok&&L.bonusHTML?L.bonusHTML:"")+retypeHTML;
+  const user=opts.user!=null?opts.user:userValueOf(ex);
+  $("#feedback").innerHTML=feedbackHTML(ok,explain,ex,opts,user)+retypeHTML;
+  /* Exercițiul rezolvat intră în istoric pentru revizualizare cu
+     Înapoi/Înainte: întrebare + răspunsul tău + corecția, read-only. */
+  if(opts.record&&ex){
+    L.hist.push({ex,ok,explain:explain||"",user,
+      promptedOk:!!opts.promptedOk,gaveUp:!!opts.gaveUp,bonusHTML:L.bonusHTML||"",
+      matchErrors:opts.matchErrors||0});
+  }
   const giveUpBtn=$("#giveupbtn");if(giveUpBtn)giveUpBtn.style.display="none";
   const check=$("#checkbtn");check.style.display="";check.textContent=t("Continuă","Continue");
   check.className="btn"+(ok?"":" sand");
@@ -8191,6 +8481,8 @@ function showFeedback(ok,explain,ex,opts){
   }else{
     check.disabled=false;check.focus();
   }
+  const lh=document.querySelector("#lesson .lhist");
+  if(lh){lh.outerHTML=lessonHistHTML();bindLessonHist();}
 }
 function finishTest(){
   const kind=L.lesson.testKind, unit=L.lesson.unit;
@@ -8226,7 +8518,7 @@ function finishTest(){
   const weakWords=[...new Set(L.results.filter(x=>!x.ok&&x.entry).map(x=>x.entry))].slice(0,8);
   const nextUnit=isCp?UNITS[UNITS.indexOf(unit)+1]:null;
   const draw=()=>{
-  let h='<div class="ltop">'+ipabtnHTML()+langbtnHTML()+'</div><div class="lbody"><div class="bigresult">'+
+  let h='<div class="ltop">'+ipabtnHTML()+langbtnHTML()+'</div>'+lessonHistHTML()+'<div class="lbody"><div class="bigresult">'+
     '<div class="medal"'+(isCp&&!passed?' style="background:var(--red);box-shadow:0 7px 0 #b03a3a"':"")+'>'+ic(isCp?(passed?"trophy":"target"):"target")+'</div>'+
     '<h2>'+(isCp?(passed?t("Checkpoint trecut!","Checkpoint passed!"):t("Checkpoint netrecut — încă","Checkpoint not passed — yet")):isTheme?t("Test pe teme terminat","Theme test finished"):t("Test terminat","Test finished"))+'</h2>'+
     '<p class="sub"><span class="pair">'+esc(isCp?"Checkpoint · "+unitShort(unit):isTheme?t("Test pe teme · ","Theme test · ")+themeTitle(themeId):testTitle(kind))+' ·</span> <span class="pair">'+L.correct+' '+t("din","of")+' '+L.total+' '+t("corecte","correct")+'</span>'+
@@ -8265,6 +8557,7 @@ function finishTest(){
   if(weakWords.length&&kind!=="drill")h+='<button class="btn sand wide" id="drillbtn">'+t("Repetă greșelile acum","Repeat the mistakes now")+'</button>';
   h+='<button class="btn ghost wide" id="donebtn">'+t("Înapoi","Back")+'</button></div></div></div>';
   $("#lesson").innerHTML=h;
+  bindLessonHist();
   document.querySelectorAll("[data-weak]").forEach(b=>b.onclick=()=>{
     const l=LESSONS.find(x=>x.id===b.dataset.weak);
     endLessonUI();if(l)openLessonIntro(l);
@@ -8274,7 +8567,7 @@ function finishTest(){
   const db=$("#drillbtn");if(db)db.onclick=()=>startTest("drill");
   $("#donebtn").onclick=()=>{view=isCp?"path":isTheme?"themes":"tests";endLessonUI();};
   };
-  lessonResultRender=draw;draw();
+  L.atResult=true;lessonResultRender=draw;draw();
 }
 function finishLesson(){
   if(L.lesson.test)return finishTest();
@@ -8297,7 +8590,7 @@ function finishLesson(){
   const nextOpen=nextLesson&&lessonUnlocked(nextLesson)?nextLesson:null;
   const nfAfter=nextFamily();
   const draw=()=>{
-  $("#lesson").innerHTML='<div class="ltop">'+ipabtnHTML()+langbtnHTML()+'</div><div class="lbody"><div class="bigresult">'+
+  $("#lesson").innerHTML='<div class="ltop">'+ipabtnHTML()+langbtnHTML()+'</div>'+lessonHistHTML()+'<div class="lbody"><div class="bigresult">'+
     '<div class="medal">'+ic("trophy")+'</div><h2>'+t("Lecție terminată!","Lesson finished!")+'</h2>'+
     '<p class="sub"><span class="pair">'+esc(L.lesson.review?t("Repetare","Review"):(L.lesson.titleEn?lessonTitle(L.lesson):L.lesson.title))+' ·</span> <span class="pair">'+t("streak de ","streak of ")+S.streak+(S.streak===1?t(" zi"," day"):t(" zile"," days"))+'</span></p>'+
     '<div class="resultgrid"><div class="card"><b style="color:var(--sand)">+'+gained+'</b><span>XP</span></div>'+
@@ -8313,24 +8606,26 @@ function finishLesson(){
     (nfAfter&&!firstFamily?'<p class="sub">'+t("Următorul modul de forme pe traseu: ","Next form module on the path: ")+'<b style="color:var(--ink)">'+esc(familyTitle(nfAfter))+'</b></p>':"")+
     (nextOpen?'<button class="btn wide" id="nextbtn" style="max-width:420px">'+t("Lecția următoare: ","Next lesson: ")+esc(lessonTitle(nextOpen))+'</button><div style="height:10px"></div>':"")+
     '<button class="btn '+(nextOpen?"ghost ":"")+'wide" id="donebtn" style="max-width:420px">'+t("Înapoi la traseu","Back to the path")+'</button></div></div>';
+  bindLessonHist();
   $("#donebtn").onclick=endLessonUI;
   const nb=$("#nextbtn"); if(nb)nb.onclick=()=>{const nl=nextOpen;endLessonUI();openLessonIntro(nl);};
   };
-  lessonResultRender=draw;draw();
+  L.atResult=true;lessonResultRender=draw;draw();
 }
 function failLesson(){
   if(!L)return;
   const lesson=L.lesson;
   const draw=()=>{
-  $("#lesson").innerHTML='<div class="ltop">'+ipabtnHTML()+langbtnHTML()+'</div><div class="lbody"><div class="bigresult">'+
+  $("#lesson").innerHTML='<div class="ltop">'+ipabtnHTML()+langbtnHTML()+'</div>'+lessonHistHTML()+'<div class="lbody"><div class="bigresult">'+
     '<div class="medal" style="background:var(--red);box-shadow:0 7px 0 #b03a3a">'+ic("heart")+'</div>'+
     '<h2>'+t("Ai rămas fără inimi","You ran out of hearts")+'</h2><p class="sub">'+t("Nicio problemă — deșertul cere răbdare. Cuvintele greșite te așteaptă la Repetare.","No problem — the desert asks for patience. The words you missed are waiting in Review.")+'</p>'+
     '<button class="btn wide" id="retrybtn" style="max-width:420px">'+t("Încearcă din nou","Try again")+'</button>'+
     '<div style="height:10px"></div><button class="btn ghost wide" id="quitbtn" style="max-width:420px">'+t("Înapoi la traseu","Back to the path")+'</button></div></div>';
+  bindLessonHist();
   $("#retrybtn").onclick=()=>lesson.test?(lesson.testKind==="theme"?startThemeTest(lesson.themeId):startTest(lesson.testKind,lesson.testKind==="checkpoint"?lesson.unit:null)):startLesson(lesson);
   $("#quitbtn").onclick=endLessonUI;
   };
-  lessonResultRender=draw;draw();
+  L.atResult=true;lessonResultRender=draw;draw();
 }
 document.addEventListener("keydown",e=>{
   if(!L||!$("#lesson").classList.contains("open"))return;
