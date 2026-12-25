@@ -885,12 +885,19 @@ const VKEYS=DATA.vkeys, NKEYS=DATA.nkeys, AKEYS=DATA.akeys;
 const UNV_TABLES={heshiga:1,heshisha:1,hiila:1,vaasha:1,savi:1,mothich:1,quma:1,chizzulatha:1,hiil:1,hiilih:1,"kwisats haderach":1,"kwisats haderak":1,"fisif is-ruzam":1,ojij:1,ozjim:1,sardaukir:1,ledara:1,stilgar:1,ledaga:1,thoddhit:1,lija:1};
 const POSEN={"n.":"noun","v.":"verb","adj.":"adjective","adv.":"adverb","num.":"numeral","expr.":"expression","pron.":"pronoun","prep.":"preposition","conj.":"conjunction","interj.":"interjection","part.":"particle","prop. n.":"proper noun","deriv. pref.":"derivational prefix","postp.":"postposition","":"pronoun"};
 const POSRO={"n.":"substantiv","v.":"verb","adj.":"adjectiv","adv.":"adverb","num.":"numeral","expr.":"expresie","pron.":"pronume","prep.":"prepoziție","conj.":"conjuncție","interj.":"interjecție","part.":"particulă","prop. n.":"nume propriu","deriv. pref.":"prefix derivativ","postp.":"postpoziție","":"pronume"};
-/* Numele proprii (9 intrări): răspunsul la „ce înseamnă liiyet?” nu poate fi
-   chiar numele (Liet) — e trivial și se ghicește din scriere. În exerciții
+/* Numele proprii și titlurile (13 intrări): răspunsul la „ce înseamnă
+   liiyet?” nu poate fi chiar numele (Liet) — e trivial și se ghicește din
+   scriere, iar un titlu ca lisaan al-gayib nu se cere tradus. În exerciții
    se întreabă categoria (ce fel de nume e: prenume, planetă, așezare,
-   epitet — din definiția-sursă) sau scrierea Chakobsa a numelui, niciodată
-   numele însuși ca „traducere”. Categoria e luată din definițiile din
-   dicționar, nu inventată. */
+   epitet, titlu, grup — din definiția-sursă) sau scrierea Chakobsa a
+   numelui, niciodată numele însuși ca „traducere”; explicația sensului
+   apare după răspuns. Pe lângă cele 9 intrări marcate prop. n. în date,
+   intră aici titlul marcat (title)/(titlu) în glosă (lisaan al-gayib) și
+   numele de grup a căror glosă e chiar numele (fremin, fedaikin,
+   sardaukir). Rămân traduse cuvintele obișnuite cu sens propriu, chiar
+   dacă pot fi și titluri/nume în context (kalidh „Reverend Mother”,
+   mwaddib „șoarece de deșert”, fremnii adjectiv, sihaya formă a lui
+   sihai). Categoria e luată din definițiile din dicționar, nu inventată. */
 const PROPER_INFO={
  arrakis:{name:"Arrakis",catRo:"o planetă deșertică",catEn:"a desert planet"},
  jamis:{name:"Jamis",catRo:"un prenume masculin",catEn:"a male given name"},
@@ -900,10 +907,20 @@ const PROPER_INFO={
  jesik:{name:"the Belt",catRo:"o regiune, probabil ecuatorul planetei Dune (UNVERIFIED)",catEn:"a region, presumably the equator of Dune (UNVERIFIED)"},
  "kwisats haderach":{name:"Kwisatz Haderach",catRo:"titlul din scrierea Herbert",catEn:"the title in the Herbert spelling"},
  "kwisats haderak":{name:"Kwisatz Haderach",catRo:"scrierea alternativă Chakobsa a aceluiași titlu",catEn:"the alternative Chakobsa spelling of the same title"},
- stilgar:{name:"Stilgar",catRo:"un nume propriu împrumutat",catEn:"a borrowed proper noun"}};
-const isProper=e=>!!e&&e.pos==="prop. n.";
+ stilgar:{name:"Stilgar",catRo:"un nume propriu împrumutat",catEn:"a borrowed proper noun"},
+ "lisaan al-gayib":{name:"Lisan al-Gaib",catRo:"un titlu",catEn:"a title",
+   noteRo:"Vocea din Lumea de Afară",noteEn:"Voice from the Outer World"},
+ fremin:{name:"Fremen",catRo:"numele unui popor",catEn:"the name of a people"},
+ fedaikin:{name:"Fedaykin",catRo:"numele unui grup de războinici",catEn:"the name of a warrior group",
+   noteRo:"un tip de războinic fremen",noteEn:"a type of Fremen warrior"},
+ sardaukir:{name:"Sardaukar",catRo:"numele unui grup împrumutat",catEn:"a borrowed group name",
+   noteRo:"împrumut",noteEn:"a borrowing"}};
+const isProper=e=>!!e&&(e.pos==="prop. n."||!!PROPER_INFO[e.form]);
 const properName=e=>PROPER_INFO[e.form]?PROPER_INFO[e.form].name:e.form;
 const properCat=e=>{const x=PROPER_INFO[e.form];return x?t(x.catRo,x.catEn):t("un nume propriu","a proper noun");};
+/* Explicația sensului, arătată după răspuns (nu în enunț/opțiuni):
+   nota din definiția-sursă, unde există. */
+const properNote=e=>{const x=PROPER_INFO[e.form];return x&&x.noteRo?" — "+t(x.noteRo,x.noteEn):"";};
 /* O valoare din tabel e formă reală doar dacă are litere: „-” din sursă
    (pluralul lui chaim, liiyet, sich tabir) înseamnă „nu există forma”,
    nu e un răspuns posibil și nu se arată ca opțiune. */
@@ -1691,10 +1708,10 @@ function vocabHintHTML(e,opts){
   const kin=(tier<=2||opts.amb)?familyKin(e,opts.excludeGlosses,opts.meaningDir):null;
   const parts=[esc(posName(e.pos))];
   if(kin)parts.push(esc(t("familie: ","family: ")+kin.form+" „"+meaningOption(kin)+"”"));
-  else if(e.pos!=="prop. n.")parts.push(esc(posContext(e)));
+  else if(!isProper(e))parts.push(esc(posContext(e)));
   /* La început de drum, domeniul semantic ajută memoria fără să dea
      răspunsul; de la tier 2 în sus dispare din enunț. */
-  if(tier<=1&&e.pos!=="prop. n."){
+  if(tier<=1&&!isProper(e)){
     const field=fieldLabel(e,opts.excludeGlosses);
     if(field)parts.push(esc(t("domeniu: ","area: ")+field));
   }
@@ -5252,7 +5269,7 @@ function typeVocabExercise(e,letters,hint){
     const amb=ambiguousGloss(e);
     o.sub=vocabHintHTML(e,(hint===false&&!amb)?{}:{firstLetter:true,letters:letters||amb,amb:!!amb})+
       ((o.acceptForms.length||amb)?usageNoteHTML(e):"");
-    o.explain=e.form+ipaTxt(e)+" = "+glossShort(e)+
+    o.explain=e.form+ipaTxt(e)+" = "+glossShort(e)+(isProper(e)?properNote(e):"")+
       (o.acceptForms.length?t(". Se acceptă și: ",". Also accepted: ")+o.acceptForms.join(", "):"");
   };
   ex.relang(ex);return ex;
@@ -5265,23 +5282,31 @@ function typeVocabExercise(e,letters,hint){
 function properExercise(entry,r,dir){
   const others=ENTRIES.filter(e=>isProper(e)&&gateOk(e)&&e.form!==entry.form&&properName(e)!==properName(entry));
   const seenNames=new Set([properName(entry)]),distr=[];
-  for(const e of shuffle(others,r)){if(seenNames.has(properName(e)))continue;seenNames.add(properName(e));distr.push(e);if(distr.length>=3)break;}
+  const seenCats=new Set(["en","ro"].map(lang=>norm(inLang(lang,()=>properCat(entry)))));
+  for(const e of shuffle(others,r)){
+    if(seenNames.has(properName(e)))continue;
+    /* două opțiuni cu aceeași categorie („un titlu” de două ori) ar fi
+       ambele corecte — distractorii au categorii distincte în ambele limbi */
+    const cats=["en","ro"].map(lang=>norm(inLang(lang,()=>properCat(e))));
+    if(cats.some(c=>seenCats.has(c)))continue;
+    cats.forEach(c=>seenCats.add(c));seenNames.add(properName(e));distr.push(e);
+    if(distr.length>=3)break;}
   const optEntries=shuffle([entry,...distr],r);
   const spelling=dir!=="ck2ro"&&norm(properName(entry))!==norm(entry.form);
   const ex={type:"mc",entry,optEntries,optionsCk:dir!=="ck2ro"};
   if(dir==="ck2ro")ex.word=entry.form;
   ex.relang=o=>{
-    o.sub=esc(posName(entry.pos));
-    o.explain=entry.form+ipaTxt(entry)+" = "+properName(entry)+" — "+properCat(entry);
+    o.sub=esc(posName("prop. n."));
+    o.explain=entry.form+ipaTxt(entry)+" = "+properName(entry)+" — "+properCat(entry)+properNote(entry);
     if(dir==="ck2ro"){
-      o.title=t("Ce fel de nume propriu este acesta?","What kind of proper noun is this?");
+      o.title=t("Ce fel de nume sau titlu este acesta?","What kind of name or title is this?");
       o.options=optEntries.map(properCat);o.answer=properCat(entry);
     }else if(spelling){
       o.title=t("Cum se scrie în Chakobsa numele „","How is the name “")+properName(entry)+t("”?","” written in Chakobsa?");
-      o.sub=pairsHTML([esc(posName(entry.pos)),esc(properCat(entry))]);
+      o.sub=pairsHTML([esc(posName("prop. n.")),esc(properCat(entry))]);
       o.options=optEntries.map(e=>e.form);o.answer=entry.form;
     }else{
-      o.title=t("Care nume propriu este ","Which proper noun is ")+properCat(entry)+"?";
+      o.title=t("Care nume sau titlu este ","Which name or title is ")+properCat(entry)+"?";
       o.options=optEntries.map(e=>e.form);o.answer=entry.form;
     }
   };
@@ -6180,7 +6205,7 @@ function makeSentence(pool,tier,r,avoid,pattern){
   /* cuvintele cu sinonim de aceeași glosă (era/nakala „a măsura”) nu intră
      în propoziții construite: traducerea cu sinonimul ar fi corectă, dar
      marcată greșit. Se învață în lecții, cu indiciu de dezambiguizare. */
-  const usable=pool.filter(e=>!e.ipaUnv&&!/ /.test(e.form)&&!ambiguousGloss(e));
+  const usable=pool.filter(e=>!e.ipaUnv&&!/ /.test(e.form)&&!ambiguousGloss(e)&&!isProper(e));
   const prons=usable.filter(e=>PRON_EN[e.form]);
   const adjs=usable.filter(e=>e.pos==="adj."&&/^[a-z][a-z -]*$/.test(enFirst(e))
     &&!["this","that","which","many","own","each","all","other","no"].includes(enFirst(e)));
@@ -6189,7 +6214,7 @@ function makeSentence(pool,tier,r,avoid,pattern){
   const personNouns=nounsS.filter(e=>PERSON_NOUNS.has(enFirst(e)));
   const verbs=usable.filter(e=>simpleVerb(e));
   /* expresii învățate ca propoziții întregi — modelul primelor lecții */
-  const exprs=pool.filter(e=>!e.ipaUnv&&!ambiguousGloss(e)&&["expr.","interj."].includes(e.pos)
+  const exprs=pool.filter(e=>!e.ipaUnv&&!ambiguousGloss(e)&&!isProper(e)&&["expr.","interj."].includes(e.pos)
     &&enShort(e).length>2&&!/^\(/.test(e.en)&&e.form!=="nifri");
   const patterns=[];
   if(exprs.length>=4)patterns.push("expr");
@@ -6553,7 +6578,7 @@ const aspectLabel=a=>a==="perf"?t("perfectiv — acțiune încheiată","perfecti
 const voiceLabel=v=>({std:t("standard","standard"),caus:t("cauzativ — a face pe cineva să…","causative — to make someone…"),pass:t("pasiv — a fi…","passive — to be…")})[v];
 function verbSentenceParts(pool,tier,r,avoid,opts){
   opts=opts||{};
-  const usable=pool.filter(e=>!e.ipaUnv&&!/ /.test(e.form)&&!ambiguousGloss(e));
+  const usable=pool.filter(e=>!e.ipaUnv&&!/ /.test(e.form)&&!ambiguousGloss(e)&&!isProper(e));
   let verbs=usable.filter(e=>simpleVerb(e));
   if(opts.withObject)verbs=verbs.filter(e=>TRANSITIVE.has(e.form));
   const nouns=usable.filter(e=>e.pos==="n."&&/^[A-Za-z][a-z]*$/.test(enFirst(e))&&FORMS[e.form]&&!UNV_TABLES[e.form]);
@@ -6602,7 +6627,7 @@ function aspectLabelRo(a){return a==="perf"?"perfectiv — acțiune încheiată"
 function voiceLabelRo(v){return({std:"standard",caus:"cauzativ — a face pe cineva să…",pass:"pasiv — a fi…"})[v];}
 function copSentenceParts(pool,r,avoid,opts){
   opts=opts||{};
-  const usable=pool.filter(e=>!e.ipaUnv&&!/ /.test(e.form)&&!ambiguousGloss(e));
+  const usable=pool.filter(e=>!e.ipaUnv&&!/ /.test(e.form)&&!ambiguousGloss(e)&&!isProper(e));
   const prons=usable.filter(e=>PRON_EN[e.form]);
   const adjs=usable.filter(e=>e.pos==="adj."&&/^[a-z][a-z -]*$/.test(enFirst(e))
     &&!["this","that","which","many","own","each","all","other","no"].includes(enFirst(e)));
@@ -6690,7 +6715,7 @@ function substitutionExercise(pool,tier,r,avoid,mode,allowedKeys){
     if(m==="object"&&allowed.has("acc.sg")){
       const base=verbSentenceParts(pool,tier,r,avoid,{withObject:true,allowedKeys:allowed});
       if(!base||!base.object)continue;
-      const nouns=pool.filter(e=>e.pos==="n."&&e.form!==base.object.form&&FORMS[e.form]&&!UNV_TABLES[e.form]
+      const nouns=pool.filter(e=>e.pos==="n."&&!isProper(e)&&e.form!==base.object.form&&FORMS[e.form]&&!UNV_TABLES[e.form]
         &&glossShort(e)!==glossShort(base.object)&&/^[A-Za-z][a-z]*$/.test(enFirst(e)));
       const fresh=pickFresh(nouns,1,r,avoid)[0];
       if(!fresh)continue;
@@ -7535,7 +7560,7 @@ const THEME_DEFS=[
  {id:"expressions",ro:"Expresii și saluturi",en:"Expressions and greetings",
   descRo:"Saluturi, mulțumiri, urări și expresii fixe, învățate ca întreguri.",
   descEn:"Greetings, thanks, wishes and fixed expressions, learned as wholes.",
-  match:e=>e.pos==="expr."||e.pos==="interj."},
+  match:e=>(e.pos==="expr."||e.pos==="interj.")&&!isProper(e)},
  {id:"people",ro:"Oameni, familie și titluri",en:"People, family and titles",
   descRo:"Oameni, rudenie și titluri — cine este cine.",
   descEn:"People, kinship and titles — who is who.",
@@ -7650,9 +7675,9 @@ const THEME_LESSONS={
  grammar:{words:["ne","she","ho","hi","hu","so","che","vii"],
   ideaRo:"Cuvintele mici leagă propoziția: <b>ne</b> „eu”, <b>she</b> „tu”, <b>ho</b> „el/ea”, <b>hi</b> „și”, <b>so</b> „nu”. <b>vii</b> deschide o întrebare cu da/nu.",
   ideaEn:"The small words link the sentence: <b>ne</b> “I”, <b>she</b> “you”, <b>ho</b> “he/she/it”, <b>hi</b> “and”, <b>so</b> “not”. <b>vii</b> opens a yes/no question."},
- proper:{words:["arrakis","shayi huluud","stilgar","jamis","liiyet","sich tabir","kwisats haderach"],
-  ideaRo:"Numele proprii se scriu în scrierea Chakobsa — <b>stilgar</b>, <b>jamis</b>, <b>liiyet</b> — și la fiecare contează ce fel de nume e: persoană, loc sau titlu.",
-  ideaEn:"Proper nouns are written in Chakobsa spelling — <b>stilgar</b>, <b>jamis</b>, <b>liiyet</b> — and for each one, what kind of name it is matters: person, place or title."}
+ proper:{words:["arrakis","shayi huluud","stilgar","jamis","liiyet","sich tabir","kwisats haderach","lisaan al-gayib","fremin","fedaikin","sardaukir"],
+  ideaRo:"Numele proprii și titlurile nu se traduc — se recunosc: ce fel de nume e fiecare (persoană, loc, titlu, grup) și cum se scrie în Chakobsa — <b>stilgar</b>, <b>liiyet</b>, <b>lisaan al-gayib</b>.",
+  ideaEn:"Proper nouns and titles are not translated — they are recognized: what kind of name each one is (person, place, title, group) and how it is written in Chakobsa — <b>stilgar</b>, <b>liiyet</b>, <b>lisaan al-gayib</b>."}
 };
 const openThemeLessons=new Set();
 function lessonRowHTML(e,known,num){
@@ -7679,7 +7704,7 @@ function themeLessonHTML(def,total,presented){
     h+=[["dem",20],["kimbari",21],["kinzaad",30],["thedem",40],["qelzaad",50],["chanzaad",60],["zabbari",70],["suunzaad",80],["zaad o shoq",90],["shoq",100],["qels-shoq",500]].map(row).join("");
   }else{
     const tl=THEME_LESSONS[def.id]||{words:[]};
-    let words=(tl.words||[]).map(f=>BYFORM[f]).filter(e=>e&&inTheme.has(e.form));
+    let words=(tl.words||[]).map(f=>BYFORM[f]).filter(e=>e&&(inTheme.has(e.form)||isProper(e)));
     if(words.length<6){
       const seen=new Set(words.map(e=>e.form));
       [...presented,...total].forEach(e=>{if(words.length<8&&!seen.has(e.form)){words.push(e);seen.add(e.form);}});
