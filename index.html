@@ -7680,8 +7680,7 @@ function renderThemes(){
   const known=knownForms();
   const rows=THEME_DEFS.map(def=>({def,...themeEntries(def,known)}));
   const readyN=rows.filter(x=>themeReady(x.def,x.presented)).length;
-  let h='<button class="btn ghost" id="themesback" style="margin:10px 0 2px;padding:10px 16px">← '+t("Lecții","Lessons")+'</button>';
-  h+='<h2 class="sec">'+t("Test pe teme","Theme test")+'</h2><p class="sub">'+
+  let h='<h2 class="sec">'+t("Test pe teme","Theme test")+'</h2><p class="sub">'+
     t("Alegi o temă și primești o sesiune scurtă doar cu cuvinte din tema aceea, deja întâlnite în lecții: întâi Chakobsa → sens pentru toate cuvintele, apoi sens → Chakobsa pentru toate, în altă ordine aleatoare. În majoritatea temelor răspunsurile le scrii din memorie, fără variante. Cuvintele temei pe care nu le-ai întâlnit încă nu sunt întrebate — vezi la fiecare temă câte sunt prezentate din total. Repetarea amestecată rămâne separată, neatinsă.",
       "Pick a theme and you get a short session with only words from that theme, already met in lessons: first Chakobsa → meaning for all the words, then meaning → Chakobsa for all of them, in a different random order. In most themes you write the answers from memory, with no options. Theme words you have not met yet are not asked — each theme shows how many are presented out of the total. The mixed review stays separate, untouched.")+'</p>';
   if(!readyN){
@@ -7709,7 +7708,6 @@ function renderThemes(){
   });
   h+='</div>';
   $("#view").innerHTML=h;
-  $("#themesback").onclick=()=>{view="path";render();window.scrollTo(0,0);};
   document.querySelectorAll("[data-theme]").forEach(b=>b.onclick=()=>startThemeTest(b.dataset.theme));
   document.querySelectorAll("[data-lesson-toggle]").forEach(b=>b.onclick=()=>{
     const id=b.dataset.lessonToggle,panel=$("#themelesson-"+id);
