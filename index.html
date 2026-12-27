@@ -154,7 +154,6 @@ h2.sec{font-family:Newsreader,Georgia,serif;font-size:28px;margin:14px 0 6px}
    trece pe rândul următor dacă nu încape, nu se rupe în interior. */
 .pair{white-space:nowrap}
 .chipstat,.spellmap span,.uprog{white-space:nowrap}
-.teachrow .pr{white-space:nowrap}
 .feedback span{overflow-wrap:anywhere}
 /* Mențiune de uz din definiție (frecvență, registru, restricție gramaticală):
    lipită de cuvântul ei, sub rând, nu separată de el printr-o linie. */
@@ -825,6 +824,51 @@ html,body{overflow-x:hidden;overflow-x:clip;overscroll-behavior-x:none}
 .youranswer b{color:var(--sand)}
 .reviewtag{display:inline-block;background:rgba(232,179,75,.16);border:2px solid var(--sand-d);color:var(--sand);
   border-radius:999px;padding:4px 12px;font-weight:900;font-size:13px;margin-bottom:10px}
+/* ---- intrări de lecție/dicționar: niciun text încrucișat, nimic off-screen ----
+   Cauza încrucișării de pe telefon (chi-: „root: chiv (historically shortened
+   form)” peste glosa din dreapta): eticheta rădăcinii era nowrap într-o
+   coloană flex care se putea micșora (min-width:0), deci textul se picta
+   peste coloana glosei. Acum rândul e o grilă cu două coloane care nu pot
+   ieși una peste alta (minmax(0,…)), iar fiecare coloană își rupe textul
+   în interiorul ei: rădăcina, partea de vorbire și mențiunea audio se rup
+   între cuvinte (eticheta rămâne lipită de rădăcină prin spațiu
+   neseparabil, vezi rootLabel), glosa la fel, iar un cuvânt singur mai lung
+   decât coloana se rupe în interior, nu iese din ecran. Aceeași regulă
+   pentru rândurile de dicționar, lecția de bază pe teme, exemplele ghidate/
+   de contrast, fișa cuvântului (parte de vorbire + rădăcină, etimologie,
+   tabel de forme, familia de rădăcină) și subtitlul exercițiilor. */
+.teachrow,.entry{display:grid;grid-template-columns:minmax(0,44fr) minmax(0,56fr);align-items:baseline}
+.teachrow>div,.entry>span{min-width:0;max-width:100%}
+.teachrow .d,.entry .d{margin-left:0;max-width:none;min-width:0;overflow-wrap:break-word}
+.teachrow .w,.entry .w,.lessonrow .w,.selform .w{overflow-wrap:break-word}
+.teachrow .pr,.teachrow .pair,.entry .pair,.entry .why,.lessonrow .pair,
+.guidedrow .pair,.sheetbox .pair,.headmeta .pair{white-space:normal}
+.teachrow .pos,.entry .p,.sheetbox .pos,.sheetbox h3,.teachitem .usagenote,
+.guidedrow .pair{overflow-wrap:break-word}
+.lessonrow .say{flex:1 1 auto;min-width:0;overflow-wrap:break-word}
+.lessonrow .d{flex:0 1 52%;min-width:0;overflow-wrap:break-word}
+.lessonrow .ipa,.guidedrow .ipa,.sheetbox h3 .ipa{white-space:normal;overflow-wrap:anywhere}
+.guidedrow>*,.selform>*,.opt>span{min-width:0;max-width:100%}
+.tile,.wchip{max-width:100%;overflow-wrap:break-word}
+.fchip{max-width:100%;overflow-wrap:break-word;text-align:left}
+.fchip .ipa{overflow-wrap:anywhere}
+.sheetbox table.forms{max-width:100%}
+.sheetbox table.forms th,.sheetbox table.forms td:first-child{white-space:normal;overflow-wrap:break-word}
+/* Tabelul de forme nu poate depăși lățimea fișei: coloane fixe, antetele
+   lungi (EN: Nominative/Accusative/Genitive) se rup în coloana lor. */
+table.forms{table-layout:fixed;width:100%}
+table.forms th,table.forms td:first-child{overflow-wrap:break-word;hyphens:auto}
+table.forms th:first-child{width:32%}
+/* Bara fișei (IPA · Termeni · sunet · Simboluri · limbă) trece pe două
+   rânduri pe ecrane foarte înguste, în loc să iasă din ecran. */
+.sheetbar,.topgroup{flex-wrap:wrap}
+.topgroup{min-width:0}
+@media(max-width:560px){
+  .teachrow,.entry{grid-template-columns:minmax(0,46fr) minmax(0,54fr)}
+  .entry{padding:12px 13px}
+  table.forms{font-size:13px}
+  table.forms th,table.forms td{padding:7px 6px}
+}
 </style>
 </head>
 <body>
@@ -1678,6 +1722,12 @@ function meaningAnswerOk(e,user){
    vorbire + prima literă și lungimea. Rădăcina singură nu se mai arată
    ca ajutor nicăieri (exercițiu tastat, indiciu după greșeală, contrast). */
 const rootVisibleIn=e=>!!(e&&e.root&&norm(e.form).replace(/ /g,"").includes(norm(e.root).replace(/ /g,"")));
+/* Eticheta rădăcinii pentru intrările de lecție/dicționar: eticheta rămâne
+   lipită de rădăcină (spațiu neseparabil), dar precizarea „(formă scurtată
+   istoric)” se poate rupe între cuvinte pe rândul următor, în coloana ei —
+   nu mai e forțată pe un singur rând peste glosă / în afara ecranului. */
+const rootLabel=e=>t("rădăcina:\u00a0","root:\u00a0")+e.root+
+  ((e.root!==e.form&&!rootVisibleIn(e))?t(" (formă scurtată istoric)"," (historically shortened form)"):"");
 const glossTokens=e=>new Set(norm(glossShort(e)).split(" ").filter(w=>w.length>=2&&
   !["the","and","form","forma","este","sunt","care","with","from","pentru","sau","ori","cel","prin","unui","unei","dintr","într","to","of","in","on","at","by","as","or","an","de","la","pe","cu","un","si"].includes(w)));
 /* Poarta „prezentat înainte de a fi cerut”: în timpul generării unui
@@ -4752,7 +4802,7 @@ function renderReview(){
 }
 function teachRow(e){
   return '<div class="teachitem"><div class="teachrow"><div><span class="say" tabindex="0" role="button" data-say="'+esc(e.form)+'" data-say-ipa="'+esc(e.ipa||"")+'" aria-label="'+t("Ascultă: ","Listen: ")+esc(e.form)+'"><span class="w">'+esc(e.form)+'</span>'+ipaHTML(e)+'</span>'+
-    (e.root&&e.root!==e.form?' <span class="pr pair">'+esc(t("rădăcina: ","root: ")+e.root+(rootVisibleIn(e)?"":t(" (formă scurtată istoric)"," (historically shortened form)")))+'</span>':"")+
+    (e.root&&e.root!==e.form?' <span class="pr">'+esc(rootLabel(e))+'</span>':"")+
     '<div class="pos"><span class="pair">'+esc(posName(e.pos))+'</span>'+
     (!AUDIO_FILES[norm(e.form)]?' <span class="pr pair">'+t("audio: vocea dispozitivului","audio: device voice")+'</span>':"")+
     '</div></div>'+
@@ -4902,7 +4952,7 @@ function dictRowHTML(c,why){
   const e=c.entry,isForm=norm(c.val)!==norm(c.lemma);
   const sub=isForm
     ? esc(c.keys.length?c.keys.slice(0,3).map(keyLabel).join(" · "):posName(e.pos))
-    : pairsHTML([esc(posName(e.pos)),(e.root&&e.root!==e.form)?esc(t("rădăcina: ","root: ")+e.root+(rootVisibleIn(e)?"":t(" (formă scurtată istoric)"," (historically shortened form)"))):""]);
+    : pairsHTML([esc(posName(e.pos)),(e.root&&e.root!==e.form)?esc(rootLabel(e)):""]);
   /* Fără data-say în listă: atingerea rândului doar deschide fișa, nu
      rostește cuvântul. Audio doar în fișă, la atingerea cuvântului/formei. */
   return '<button class="entry" data-entry="'+esc(c.lemma)+'" data-highlight="'+esc(c.val)+
@@ -5043,7 +5093,7 @@ function openEntry(e,opts){
     '" title="'+t("Simboluri IPA","IPA symbols")+'">'+t("Simboluri","Symbols")+'</button>';
   $("#sheetbox").innerHTML=sheetbarHTML(symBtnHTML)+
     '<h3><span class="say'+(highlight&&!isForm?" hlword":"")+'" tabindex="0" role="button" data-say="'+esc(e.form)+'" data-say-ipa="'+esc(e.ipa||"")+'" aria-label="'+t("Ascultă: ","Listen: ")+esc(e.form)+'">'+esc(e.form)+ipaHTML(e)+'</span></h3>'+
-    '<div class="pos">'+pairsHTML([esc(posName(e.pos)),e.root?esc(t("rădăcina: ","root: ")+e.root+(e.root!==e.form&&!rootVisibleIn(e)?t(" (formă scurtată istoric)"," (historically shortened form)"):"")):"",e.herbert?t("formă Herbert","Herbert form"):""])+'</div>'+
+    '<div class="pos">'+pairsHTML([esc(posName(e.pos)),e.root?esc(rootLabel(e)):"",e.herbert?t("formă Herbert","Herbert form"):""])+'</div>'+
     selHTML+
     '<p style="font-size:18px;font-weight:800;margin:14px 0 2px">'+esc(glossFull(e))+'</p>'+
     usageNoteHTML(e,"sheetnote")+
