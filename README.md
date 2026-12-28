@@ -4,7 +4,7 @@ Learn Chakobsa, the Fremen language from *Dune* — from beginner to advanced.
 
 **Play:** https://watey5.github.io/chakobsa-lessons/
 
-91 lessons in 8 units, a dictionary with 455 entries, 153 phrases from the
+91 lessons in 8 units, a dictionary with 493 entries, 153 phrases from the
 films, and pregenerated audio for every word and phrase in one deep,
 resonant female voice (calm, almost whispered, clear and fluid), generated
 from an Arabic-script respelling with diacritics derived from the IPA;
@@ -20,7 +20,8 @@ and a retype; a family counts as mastered only at ≥85% on a delayed check
 at least 7 days after introduction. Real film phrases are also offered as
 graded input at 95–98% known words, and new material pauses when the
 review backlog grows too large. English by default, with Romanian available through the EN/RO toggle on every screen; dark and light themes. Progress is
-saved locally, on your device. The site is installable as an app (PWA) from
+saved locally, on your device, and can be copied to another device with
+the Copy progress / Import progress code in Profile → Settings. The site is installable as an app (PWA) from
 the browser menu or the install card in Profile.
 
 Technical notes: `index.html` is the app; the files in `data/` hold the audio
